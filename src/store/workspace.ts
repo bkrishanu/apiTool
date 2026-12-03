@@ -71,7 +71,13 @@ export interface WorkspaceState {
   setActiveEnvironment: (id: string | null) => void;
   setGlobals: (vars: Variable[]) => void;
   /** Upsert a variable value (used by captures and token refresh). */
-  setVariableValue: (scope: VariableScope, key: string, value: string, opts?: { collectionId?: string; secret?: boolean }) => VariableScope;
+  /** Upsert a variable. `environmentId` pins the environment (default: the active one). */
+  setVariableValue: (
+    scope: VariableScope,
+    key: string,
+    value: string,
+    opts?: { collectionId?: string; environmentId?: string | null; secret?: boolean },
+  ) => VariableScope;
 
   // history
   addHistory: (entry: HistoryEntry) => void;
@@ -357,17 +363,17 @@ export const useWorkspace = create<WorkspaceState>()(
       setGlobals: (vars) => set({ globals: vars }),
       setVariableValue: (scope, key, value, opts) => {
         const s = get();
+        const envId = opts?.environmentId === undefined ? s.activeEnvironmentId : opts.environmentId;
+        const hasEnv = s.environments.some((e) => e.id === envId);
         let target: VariableScope = scope;
-        if (target === "environment" && !s.environments.some((e) => e.id === s.activeEnvironmentId)) target = opts?.collectionId ? "collection" : "global";
+        if (target === "environment" && !hasEnv) target = opts?.collectionId ? "collection" : "global";
         if (target === "collection") {
           const col = s.collections.find((c) => c.id === opts?.collectionId);
-          if (!col || col.readOnly) target = s.environments.some((e) => e.id === s.activeEnvironmentId) ? "environment" : "global";
+          if (!col || col.readOnly) target = hasEnv ? "environment" : "global";
         }
         if (target === "environment") {
           set((st) => ({
-            environments: st.environments.map((e) =>
-              e.id === st.activeEnvironmentId ? { ...e, variables: upsertVar(e.variables, key, value, opts?.secret) } : e,
-            ),
+            environments: st.environments.map((e) => (e.id === envId ? { ...e, variables: upsertVar(e.variables, key, value, opts?.secret) } : e)),
           }));
         } else if (target === "collection") {
           set((st) => ({

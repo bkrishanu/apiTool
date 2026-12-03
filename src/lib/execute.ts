@@ -11,6 +11,8 @@ import { findAncestors } from "./tree";
 import type { AuthConfig, Collection, ExecResult, FolderItem, RequestItem } from "./types";
 import { buildVarMap, interpolate, unresolvedVariables, type VarMap } from "./variables";
 
+export type Origin = { collectionId: string; requestId: string };
+
 export function findCollection(id: string | undefined): Collection | undefined {
   if (!id) return undefined;
   return useWorkspace.getState().collections.find((c) => c.id === id) ?? useRuntime.getState().aepCollections[id];
@@ -21,13 +23,26 @@ export async function loadCollection(id: string | undefined): Promise<Collection
   return findCollection(id) ?? (await useRuntime.getState().loadAepCollection(id));
 }
 
-export function buildVars(collection?: Collection): VarMap {
+export interface VarContext {
+  /** Environment to read from; `undefined` = the active environment, `null` = none. */
+  environmentId?: string | null;
+  /** Highest-precedence values (collection runner data rows). */
+  dataVars?: Record<string, string>;
+}
+
+function resolveEnvironmentId(environmentId: string | null | undefined): string | null {
+  return environmentId === undefined ? useWorkspace.getState().activeEnvironmentId : environmentId;
+}
+
+export function buildVars(collection?: Collection, ctx: VarContext = {}): VarMap {
   const s = useWorkspace.getState();
-  const env = s.environments.find((e) => e.id === s.activeEnvironmentId);
+  const envId = resolveEnvironmentId(ctx.environmentId);
+  const env = s.environments.find((e) => e.id === envId);
   return buildVarMap([
     { scope: "Global", variables: s.globals },
     { scope: "Collection", variables: collection?.variables },
     { scope: env ? `Environment “${env.name}”` : "Environment", variables: env?.variables },
+    { scope: "Data", variables: ctx.dataVars ? Object.entries(ctx.dataVars).map(([key, value]) => ({ id: key, key, value, enabled: true })) : undefined },
   ]);
 }
 
@@ -36,7 +51,7 @@ export interface RequestContext {
   ancestors: FolderItem[];
 }
 
-export function requestContext(origin?: { collectionId: string; requestId: string }): RequestContext {
+export function requestContext(origin?: Origin): RequestContext {
   const collection = findCollection(origin?.collectionId);
   const ancestors = collection && origin ? (findAncestors(collection.items, origin.requestId) ?? []) : [];
   return { collection, ancestors };
@@ -109,7 +124,21 @@ function tokenRequestFor(auth: AuthConfig, vars: VarMap): { request?: TokenReque
 
 export class TokenError extends Error {}
 
-async function requestToken(tr: TokenRequest, signal: AbortSignal, collectionId?: string): Promise<string> {
+interface TokenTarget {
+  collectionId?: string;
+  /** Environment that receives the token (bound when the request started). */
+  environmentId: string | null;
+}
+
+/** Save a token into the target environment's variable (or collection / globals when there is no environment). */
+function storeTokenVariable(tr: TokenRequest, token: string, target: TokenTarget) {
+  const ws = useWorkspace.getState();
+  const env = ws.environments.find((e) => e.id === target.environmentId);
+  if (env?.variables.some((v) => v.key === tr.tokenVariable && v.value === token)) return;
+  ws.setVariableValue("environment", tr.tokenVariable, token, { collectionId: target.collectionId, environmentId: target.environmentId, secret: true });
+}
+
+async function requestToken(tr: TokenRequest, signal: AbortSignal, target: TokenTarget): Promise<string> {
   const settings = useWorkspace.getState().settings;
   const prepared: PreparedRequest = { method: "POST", url: tr.tokenUrl, headers: tr.headers, body: { type: "text", text: tr.body } };
   let res: ExecResult;
@@ -132,9 +161,8 @@ async function requestToken(tr: TokenRequest, signal: AbortSignal, collectionId?
   const expiresIn = Number(json.expires_in ?? 3600);
   // Adobe IMS returns seconds; some older endpoints returned milliseconds
   const ms = expiresIn > 10_000_000 ? expiresIn : expiresIn * 1000;
-  const ws = useWorkspace.getState();
-  ws.setToken(tr.cacheKey, { accessToken: json.access_token, expiresAt: Date.now() + ms });
-  ws.setVariableValue("environment", tr.tokenVariable, json.access_token, { collectionId, secret: true });
+  useWorkspace.getState().setToken(tr.cacheKey, { accessToken: json.access_token, expiresAt: Date.now() + ms });
+  storeTokenVariable(tr, json.access_token, target);
   return json.access_token;
 }
 
@@ -143,9 +171,8 @@ async function ensureToken(
   auth: AuthConfig,
   vars: VarMap,
   signal: AbortSignal,
-  collectionId: string | undefined,
+  target: TokenTarget,
   notes: string[],
-  force = false,
 ): Promise<{ token?: string; cacheKey?: string }> {
   const { request, reason } = tokenRequestFor(auth, vars);
   if (!request) {
@@ -153,35 +180,44 @@ async function ensureToken(
     return {};
   }
   const cached = useWorkspace.getState().tokens[request.cacheKey];
-  if (!force && cached && cached.expiresAt - 60_000 > Date.now()) return { token: cached.accessToken, cacheKey: request.cacheKey };
+  if (cached && cached.expiresAt - 60_000 > Date.now()) {
+    // the same project may be used by several environments: keep this environment's variable in sync
+    storeTokenVariable(request, cached.accessToken, target);
+    return { token: cached.accessToken, cacheKey: request.cacheKey };
+  }
   notes.push("Fetched a new access token.");
-  return { token: await requestToken(request, signal, collectionId), cacheKey: request.cacheKey };
+  return { token: await requestToken(request, signal, target), cacheKey: request.cacheKey };
 }
 
-/** "Get new token" button in the auth editor. */
-export async function fetchTokenNow(auth: AuthConfig, collection?: Collection): Promise<{ expiresAt: number; variable: string }> {
-  const vars = buildVars(collection);
+/** "Get new token" buttons (auth editor, top bar). Stores the token in the given (default: active) environment. */
+export async function fetchTokenNow(
+  auth: AuthConfig,
+  collection?: Collection,
+  environmentId?: string | null,
+): Promise<{ expiresAt: number; variable: string }> {
+  const envId = resolveEnvironmentId(environmentId);
+  const vars = buildVars(collection, { environmentId: envId });
   const { request, reason } = tokenRequestFor(auth, vars);
   if (!request) throw new TokenError(reason === "manual" ? "Automatic token fetch is turned off." : (reason ?? "This auth type does not use tokens."));
-  await requestToken(request, new AbortController().signal, collection?.id);
+  await requestToken(request, new AbortController().signal, { collectionId: collection?.id, environmentId: envId });
   return { expiresAt: useWorkspace.getState().tokens[request.cacheKey]?.expiresAt ?? 0, variable: request.tokenVariable };
 }
 
-export function tokenStatus(auth: AuthConfig, collection?: Collection): { expiresAt?: number; cacheKey?: string } {
-  const { request } = tokenRequestFor(auth, buildVars(collection));
-  if (!request) return {};
+export function tokenStatus(
+  auth: AuthConfig,
+  collection?: Collection,
+  environmentId?: string | null,
+): { expiresAt?: number; cacheKey?: string; reason?: string } {
+  const { request, reason } = tokenRequestFor(auth, buildVars(collection, { environmentId }));
+  if (!request) return { reason };
   return { cacheKey: request.cacheKey, expiresAt: useWorkspace.getState().tokens[request.cacheKey]?.expiresAt };
 }
 
 /* ------------------------------------------------------------------ */
-/* Send                                                                 */
+/* Execute                                                              */
 /* ------------------------------------------------------------------ */
 
-export function prepareForDisplay(
-  draft: RequestItem,
-  origin: { collectionId: string; requestId: string } | undefined,
-  mode: "resolved" | "placeholders" | "masked",
-): PreparedRequest {
+export function prepareForDisplay(draft: RequestItem, origin: Origin | undefined, mode: "resolved" | "placeholders" | "masked"): PreparedRequest {
   const { collection, ancestors } = requestContext(origin);
   const { auth } = resolveEffectiveAuth(draft, ancestors, collection);
   const vars = mode === "placeholders" ? new Map() : buildVars(collection);
@@ -193,7 +229,7 @@ export function prepareForDisplay(
   });
 }
 
-function applyCaptures(draft: RequestItem, result: ExecResult, collectionId: string | undefined): string[] {
+function applyCaptures(draft: RequestItem, result: ExecResult, target: TokenTarget): string[] {
   const active = draft.captures.filter((c) => c.enabled && c.variable);
   if (!active.length) return [];
   const notes: string[] = [];
@@ -220,42 +256,60 @@ function applyCaptures(draft: RequestItem, result: ExecResult, collectionId: str
       continue;
     }
     const str = typeof value === "string" ? value : JSON.stringify(value);
-    const scope = ws.setVariableValue(c.scope, c.variable, str, { collectionId });
+    const secret = /token|secret|password/i.test(c.variable) || undefined;
+    const scope = ws.setVariableValue(c.scope, c.variable, str, { collectionId: target.collectionId, environmentId: target.environmentId, secret });
     notes.push(`Set ${scope} variable “${c.variable}”.`);
   }
   return notes;
 }
 
-export async function sendTab(tabId: string): Promise<void> {
-  const ws = useWorkspace.getState();
-  const rt = useRuntime.getState();
-  const tab = ws.tabs.find((t) => t.id === tabId);
-  if (!tab) return;
-  const existing = rt.responses[tabId];
-  existing?.abort?.abort();
+export interface ExecuteOptions {
+  draft: RequestItem;
+  origin?: Origin;
+  /** Use this collection as the context instead of looking up `origin` (AEP helpers). */
+  collection?: Collection;
+  /** Environment to use and to write tokens / captures into. Default: the environment active when the call starts. */
+  environmentId?: string | null;
+  dataVars?: Record<string, string>;
+  signal: AbortSignal;
+  onPhase?: (phase: string) => void;
+  /** Add an entry to history (default true). */
+  record?: boolean;
+}
 
-  const abort = new AbortController();
+export interface ExecuteOutcome {
+  result: ExecResult;
+  prepared: PreparedRequest;
+  notes: string[];
+}
+
+/** Resolve, authenticate, send and post-process one request. Throws TransportError on failure. */
+export async function executeRequest(opts: ExecuteOptions): Promise<ExecuteOutcome> {
+  const { draft, origin, signal } = opts;
+  const environmentId = resolveEnvironmentId(opts.environmentId);
   const notes: string[] = [];
-  rt.setResponse(tabId, { loading: true, phase: "Preparing…", abort, result: existing?.result });
-
-  const draft = tab.draft;
   const started = Date.now();
+  const record = opts.record ?? true;
+  let collection: Collection | undefined = opts.collection;
+
   try {
     if (!draft.url.trim()) throw new TransportError("Enter a URL", "Type a request URL before sending.");
-    const collection = await loadCollection(tab.origin?.collectionId);
-    const ancestors = collection && tab.origin ? (findAncestors(collection.items, tab.origin.requestId) ?? []) : [];
+    collection ??= await loadCollection(origin?.collectionId);
+    const ancestors = collection && origin ? (findAncestors(collection.items, origin.requestId) ?? []) : [];
     const { auth } = resolveEffectiveAuth(draft, ancestors, collection);
+    const varCtx: VarContext = { environmentId, dataVars: opts.dataVars };
+    const target: TokenTarget = { collectionId: collection?.id, environmentId };
 
-    let vars = buildVars(collection);
+    let vars = buildVars(collection, varCtx);
     let tokenInfo: { token?: string; cacheKey?: string } = {};
     if (auth.type === "adobe-ims" || auth.type === "oauth2") {
-      useRuntime.getState().setResponse(tabId, { loading: true, phase: "Getting access token…", abort, result: existing?.result });
+      opts.onPhase?.("Getting access token…");
       try {
-        tokenInfo = await ensureToken(auth, vars, abort.signal, collection?.id, notes);
+        tokenInfo = await ensureToken(auth, vars, signal, target, notes);
       } catch (e) {
         throw new TransportError("Could not get an access token", (e as Error).message);
       }
-      vars = buildVars(collection);
+      vars = buildVars(collection, varCtx);
     }
 
     const prepared = prepareRequest(draft, { vars, effectiveAuth: auth, collectionHeaders: collection?.headers, accessToken: tokenInfo.token });
@@ -265,7 +319,7 @@ export async function sendTab(tabId: string): Promise<void> {
     if (unresolvedVariables(prepared.url, vars).length) {
       throw new TransportError(
         "Unresolved variables in the URL",
-        `Set ${[...unresolved].map((n) => `{{${n}}}`).join(", ")} in the active environment, collection or globals. ${useWorkspace.getState().activeEnvironmentId ? "" : "No environment is selected."}`,
+        `Set ${[...unresolved].map((n) => `{{${n}}}`).join(", ")} in the active environment, collection or globals. ${environmentId ? "" : "No environment is selected."}`,
       );
     }
     if (unresolved.size) notes.push(`Unresolved: ${[...unresolved].map((n) => `{{${n}}}`).join(", ")}`);
@@ -275,45 +329,71 @@ export async function sendTab(tabId: string): Promise<void> {
       throw new TransportError("Invalid URL", `“${prepared.url}” is not a valid URL.`);
     }
 
-    useRuntime.getState().setResponse(tabId, { loading: true, phase: "Sending…", abort, result: existing?.result });
-    const result = await send(prepared, useWorkspace.getState().settings, abort.signal);
+    opts.onPhase?.("Sending…");
+    const result = await send(prepared, useWorkspace.getState().settings, signal);
 
     if (result.status === 401 && tokenInfo.cacheKey) {
       useWorkspace.getState().setToken(tokenInfo.cacheKey, null);
       notes.push("Got 401 — the cached token was discarded; the next send fetches a new one.");
     }
-    notes.push(...applyCaptures(draft, result, collection?.id));
+    notes.push(...applyCaptures(draft, result, target));
     if (result.truncated) notes.push("The response body was larger than the proxy limit and was truncated.");
 
+    if (record) {
+      useWorkspace.getState().addHistory({
+        id: newId("his"),
+        at: started,
+        method: draft.method,
+        url: prepared.url,
+        status: result.status,
+        timeMs: result.timeMs,
+        request: structuredClone(draft),
+        origin,
+      });
+    }
+    return { result, prepared, notes };
+  } catch (e) {
+    const err = e instanceof TransportError ? e : new TransportError("Unexpected error", (e as Error).message);
+    if (record && err.title !== "Request cancelled") {
+      useWorkspace.getState().addHistory({
+        id: newId("his"),
+        at: started,
+        method: draft.method,
+        url: interpolate(draft.url, buildVars(collection, { environmentId, dataVars: opts.dataVars })),
+        error: err.title,
+        request: structuredClone(draft),
+        origin,
+      });
+    }
+    (err as TransportError & { notes?: string[] }).notes = notes;
+    throw err;
+  }
+}
+
+/** Send the request in a tab and show the outcome in its response panel. */
+export async function sendTab(tabId: string): Promise<void> {
+  const rt = useRuntime.getState();
+  const tab = useWorkspace.getState().tabs.find((t) => t.id === tabId);
+  if (!tab) return;
+  const existing = rt.responses[tabId];
+  existing?.abort?.abort();
+
+  const abort = new AbortController();
+  const setPhase = (phase: string) => useRuntime.getState().setResponse(tabId, { loading: true, phase, abort, result: existing?.result });
+  setPhase("Preparing…");
+
+  try {
+    const { result, notes } = await executeRequest({ draft: tab.draft, origin: tab.origin, signal: abort.signal, onPhase: setPhase });
     useRuntime.getState().setResponse(tabId, { loading: false, result, notes });
-    useWorkspace.getState().addHistory({
-      id: newId("his"),
-      at: started,
-      method: draft.method,
-      url: prepared.url,
-      status: result.status,
-      timeMs: result.timeMs,
-      request: structuredClone(draft),
-      origin: tab.origin,
-    });
     const captured = notes.filter((n) => n.startsWith("Set "));
     if (captured.length) toast.success(captured.join(" "));
   } catch (e) {
-    const err = e instanceof TransportError ? { title: e.title, message: e.message } : { title: "Unexpected error", message: (e as Error).message };
+    const err = e as TransportError & { notes?: string[] };
     if (err.title === "Request cancelled") {
       useRuntime.getState().setResponse(tabId, { loading: false, result: existing?.result, notes: ["Request cancelled."] });
       return;
     }
-    useRuntime.getState().setResponse(tabId, { loading: false, error: err, notes });
-    useWorkspace.getState().addHistory({
-      id: newId("his"),
-      at: started,
-      method: draft.method,
-      url: interpolate(draft.url, buildVars(findCollection(tab.origin?.collectionId))),
-      error: err.title,
-      request: structuredClone(draft),
-      origin: tab.origin,
-    });
+    useRuntime.getState().setResponse(tabId, { loading: false, error: { title: err.title, message: err.message }, notes: err.notes });
   }
 }
 

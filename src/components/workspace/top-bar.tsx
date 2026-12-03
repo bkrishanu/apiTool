@@ -17,6 +17,8 @@ import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FerryLogo } from "@/components/common/ferry-logo";
 import { dialogs } from "@/components/dialogs/dialog-host";
+import { AepBar } from "@/components/aep/aep-bar";
+import { createAepEnvironment } from "@/lib/aep-client";
 import { useRuntime } from "@/store/runtime";
 import { useWorkspace } from "@/store/workspace";
 
@@ -53,6 +55,22 @@ export function EnvironmentSwitcher() {
             }}
           >
             <FolderPlus /> New environment
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={async () => {
+              const name = await dialogs.prompt({
+                title: "New AEP environment",
+                label: "Name (e.g. the Developer Console project)",
+                initial: "AEP – Project B",
+                confirmText: "Create",
+              });
+              if (!name) return;
+              const id = createAepEnvironment(name);
+              setActive(id);
+              dialogs.environment(id);
+            }}
+          >
+            <FolderPlus /> New AEP environment (from template)
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => dialogs.import()}>
             <Upload /> Import from JSON…
@@ -146,6 +164,7 @@ export function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
             <TooltipContent>Requests are sent straight from your browser (CORS applies). Change in Settings.</TooltipContent>
           </Tooltip>
         )}
+        <AepBar />
         <EnvironmentSwitcher />
         <Tooltip>
           <TooltipTrigger asChild>

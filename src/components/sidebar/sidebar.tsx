@@ -28,6 +28,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { MethodBadge } from "@/components/common/method-badge";
 import { dialogs } from "@/components/dialogs/dialog-host";
 import { CollectionNode } from "./collection-tree";
+import { createAepEnvironment } from "@/lib/aep-client";
 import { downloadJson, slugify } from "@/lib/download";
 import { exportEnvironment } from "@/lib/importers";
 import { cloneRequest } from "@/lib/tree";
@@ -197,14 +198,34 @@ function EnvironmentsPanel({ filter }: { filter: string }) {
                 </TooltipTrigger>
                 <TooltipContent>Import from JSON</TooltipContent>
               </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button size="icon-xs" variant="ghost" aria-label="New environment" onClick={create}>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon-xs" variant="ghost" aria-label="New environment">
                     <Plus />
                   </Button>
-                </TooltipTrigger>
-                <TooltipContent>New environment</TooltipContent>
-              </Tooltip>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={create}>
+                    <Plus /> Blank environment
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={async () => {
+                      const name = await dialogs.prompt({
+                        title: "New AEP environment",
+                        label: "Name (e.g. the Developer Console project)",
+                        initial: "AEP – Project B",
+                        confirmText: "Create",
+                      });
+                      if (!name) return;
+                      const id = createAepEnvironment(name);
+                      ws().setActiveEnvironment(id);
+                      dialogs.environment(id);
+                    }}
+                  >
+                    <Layers /> AEP environment (from template)
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           }
         >

@@ -5,13 +5,14 @@ import CodeMirror, { EditorView, type Extension } from "@uiw/react-codemirror";
 import { json } from "@codemirror/lang-json";
 import { xml } from "@codemirror/lang-xml";
 import { html } from "@codemirror/lang-html";
+import { PostgreSQL, sql } from "@codemirror/lang-sql";
 import { Decoration, MatchDecorator, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { githubDark, githubLight } from "@uiw/codemirror-theme-github";
 import { useTheme } from "next-themes";
 import { isDynamic, type VarMap } from "@/lib/variables";
 import { cn } from "@/lib/utils";
 
-export type EditorLanguage = "json" | "xml" | "html" | "text" | "javascript";
+export type EditorLanguage = "json" | "xml" | "html" | "text" | "javascript" | "sql";
 
 function languageExtension(lang: EditorLanguage): Extension[] {
   switch (lang) {
@@ -21,6 +22,8 @@ function languageExtension(lang: EditorLanguage): Extension[] {
       return [xml()];
     case "html":
       return [html()];
+    case "sql":
+      return [sql({ dialect: PostgreSQL })];
     default:
       return [];
   }

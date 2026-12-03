@@ -120,8 +120,8 @@ A running log of the decisions behind Ferry. Each entry records what was decided
 
 ## D13 — Testing
 
-- **Unit (Vitest, 56 tests):** variables, URL/params, request preparation and auth inheritance, cURL generation/parsing, environment and Postman import, OpenAPI conversion, SSRF guard, rate limit, session signing, capture paths.
-- **End-to-end (Playwright, 7 tests):** first-run seeding, send + inspect, copy cURL, paste cURL, environment JSON import, **automatic IMS token + AEP headers**, save into a new collection. `/api/proxy` is mocked, so the tests need no network or Adobe credentials.
+- **Unit (Vitest, 67 tests after round 2):** variables, URL/params, request preparation and auth inheritance, cURL generation/parsing, environment and Postman import, OpenAPI conversion, SSRF guard, rate limit, session signing, capture paths.
+- **End-to-end (Playwright, 15 tests after round 2):** first-run seeding, send + inspect, copy cURL, paste cURL, environment JSON import, **automatic IMS token + AEP headers**, save into a new collection. `/api/proxy` is mocked, so the tests need no network or Adobe credentials.
 - **Windows note:** Vitest loads two copies of its runner when started from a lower-case drive path (`c:\…`). `npm test` therefore goes through `scripts/vitest.mjs`, which normalises the working directory.
 
 ## D14 — Things deliberately left out of v1
@@ -129,3 +129,61 @@ A running log of the decisions behind Ferry. Each entry records what was decided
 - Cloud sync, accounts and team sharing (decision: single user, browser storage).
 - Legacy Adobe JWT auth (deprecated).
 - Pre-request/test scripts, collection runner, GraphQL/WebSocket support. These are listed as proposals in the README roadmap.
+
+---
+
+## 2026-12-04 — Round 2: follow-up features chosen by the user
+
+The user picked: **AEP helpers**, **code snippets + OpenAPI import**, **collection runner**, and asked that *"the access_token generated is saved automatically in environment variables for any AEP Developer project, based on the environment selected"*.
+
+## D15 — Tokens belong to the environment that was active when the request started
+
+- **Decision:**
+  - `executeRequest()` captures the active environment id when a send starts. Token storage and captures write to **that** environment, even if the user switches environments while the request is in flight.
+  - `setVariableValue` takes an explicit `environmentId`.
+  - When a cached token is reused, the environment's `{{ACCESS_TOKEN}}` is synced too. This covers two environments for the same project.
+  - Captured variables whose names look sensitive (`*token*`, `*secret*`, `*password*`) are marked secret.
+- **Multiple projects:** "New AEP environment (from template)" is in the environment switcher, the Environments panel and the AEP tools menu. Each environment is one Developer Console project with its own credentials. The token cache is keyed by IMS host + client id + scopes, so projects never share a token.
+- **Why:** This is the user's requirement. It also prevents a subtle bug: the earlier version wrote the token into whichever environment was active when the *response* arrived.
+
+## D16 — One request pipeline for tabs, runner and helpers
+
+- **Decision:** `src/lib/execute.ts` exposes `executeRequest(options)`. It resolves auth, fetches or refreshes tokens, prepares, sends, applies captures and records history, and it accepts:
+  - an explicit environment,
+  - a collection context override (used by the AEP helpers),
+  - **data variables**: a new highest-precedence layer for runner data rows.
+
+  `sendTab()` is now a thin wrapper around it.
+- **Why:** The runner and the AEP helpers must behave exactly like a manual send: same inheritance, same token handling, same headers.
+
+## D17 — AEP helpers
+
+- **Placement:** Sandbox switcher and token indicator in the top bar (visible when the active environment has `CLIENT_ID` and `IMS_ORG`; hidden below tablet width). A **Tools** menu holds the Query Service editor, the schema browser and "New AEP environment".
+- **Sandbox listing:** Uses `GET /data/foundation/sandbox-management/` (sandboxes available to the credential) and falls back to the admin listing. Results are cached per environment and credential. You can also type a sandbox name directly.
+- **Query Service:** Adobe's REST API cannot return rows for batch SELECT queries; rows are only available over the PostgreSQL wire protocol. So the editor offers:
+  1. **Batch**: `POST /queries`, then poll `GET /queries/{id}` until a terminal state, showing duration, row count, CTAS/INSERT flags and errors, plus a recent-queries list.
+  2. **Accelerated store**: `POST /accelerated-queries`, which returns rows that are shown in a table.
+
+  The limitation is stated in the UI. A server-side `pg` bridge is on the roadmap.
+- **Schema browser:** Lists schemas with `Accept: application/vnd.adobe.xed-id+json` (paginated) and loads details with `application/vnd.adobe.xed-full+json; version=1`. Fields render as a filterable tree with copy-path; "Open as request" creates a normal tab.
+- **Implementation:** `src/lib/aep-client.ts` builds requests against a virtual collection (Adobe IMS auth + standard AEP headers), so the helpers reuse the same pipeline and the token lands in the active environment.
+
+## D18 — Code snippets
+
+- **Languages:** cURL, fetch, axios, Python `requests`, Java `HttpClient`, Go `net/http`, PowerShell.
+- **Input:** The fully prepared request, including inherited headers and auth.
+- **Variable modes:** keep secrets as `{{vars}}` (default), resolve everything, or keep all placeholders.
+- **Multipart and binary bodies:** These are generated where the language has a simple idiom (fetch / axios / Python / PowerShell). Otherwise the snippet contains a comment instead of incorrect code. The last language used is remembered in `localStorage`.
+
+## D19 — OpenAPI import for any API
+
+- **Decision:** The import dialog auto-detects OpenAPI 3 / Swagger 2 in JSON **or YAML**. The spec can be pasted, dropped, or **fetched by URL through the proxy**, which avoids CORS and keeps the SSRF protection. The AEP converter is reused, with every server origin mapped to a `{{baseUrl}}` collection variable (relative servers are prefixed).
+- **Auth mapping:** The first global (or first declared) security scheme becomes collection auth with matching secret variables. http bearer → Bearer `{{token}}`, basic → `{{username}}`/`{{password}}`, apiKey → API key `{{apiKey}}`, oauth2 client credentials → OAuth 2.0 with the spec's token URL.
+- `yaml` moved from devDependencies to dependencies because it is now used in the browser.
+
+## D20 — Collection runner
+
+- **Scope:** A whole collection or a single folder (context menus, command palette), with per-request checkboxes, iterations (1–1000), delay, and stop-on-first-failure.
+- **Data files:** CSV (RFC 4180: quotes, escaped quotes, CRLF, embedded newlines, BOM) or a JSON array of objects. Each row is one iteration; its columns become the highest-precedence variables.
+- **Pass/fail:** HTTP status < 400 and no transport error. Assertions arrive with test scripts (roadmap).
+- **Side effects are intentional:** Captures and tokens update the environment during the run, so chained flows work (token → create → read). Runs are not written to history, to avoid flooding it. Results can be exported as JSON.

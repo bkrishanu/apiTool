@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { BookOpen, ChevronDown, ChevronRight, Copy, ExternalLink, GitFork, Lock, Save, Terminal } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronRight, Code2, Copy, ExternalLink, GitFork, Lock, Save, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -119,6 +119,9 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
           )}
         </div>
         <div className="flex items-center gap-1.5">
+          <Button size="sm" variant="ghost" onClick={() => dialogs.codeSnippet(tab.id)} aria-label="Code snippet">
+            <Code2 /> <span className="hidden sm:inline">Code</span>
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="sm" variant="ghost">

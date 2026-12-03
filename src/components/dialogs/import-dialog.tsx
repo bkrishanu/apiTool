@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { FileJson, Upload } from "lucide-react";
+import { FileJson, Link2, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -11,6 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { countRequests } from "@/lib/tree";
 import { detectImportKind, ImportError, mergeVariables, parseCollectionJson, parseEnvironmentJson, parseWorkspaceJson } from "@/lib/importers";
+import { collectionFromOpenApi, parseOpenApiText } from "@/lib/openapi/import";
+import { decodeBody } from "@/lib/response";
+import { send } from "@/lib/transport";
 import { useWorkspace } from "@/store/workspace";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +44,8 @@ export function ImportDialog({
   const [workspaceMode, setWorkspaceMode] = React.useState<"merge" | "replace">("merge");
   const [dragOver, setDragOver] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const [url, setUrl] = React.useState("");
+  const [fetching, setFetching] = React.useState(false);
 
   const kind = React.useMemo(() => (text.trim() ? detectImportKind(text) : null), [text]);
   const effectiveKind = kind === "environment" || (defaultKind === "environment" && kind === "unknown") ? "environment" : kind;
@@ -48,6 +53,10 @@ export function ImportDialog({
   const preview = React.useMemo(() => {
     if (!text.trim()) return null;
     try {
+      if (effectiveKind === "openapi") {
+        const col = collectionFromOpenApi(parseOpenApiText(text)!);
+        return { ok: true as const, summary: `OpenAPI “${col.name}” · ${countRequests(col.items)} requests → new collection with a {{baseUrl}} variable` };
+      }
       if (effectiveKind === "collection") {
         const { collection, format } = parseCollectionJson(text);
         return { ok: true as const, summary: `${FORMAT_LABEL[format]} collection “${collection.name}” · ${countRequests(collection.items)} requests` };
@@ -82,9 +91,33 @@ export function ImportDialog({
     setText(await file.text());
   };
 
+  const fetchUrl = async () => {
+    if (!url.trim()) return;
+    setFetching(true);
+    try {
+      const res = await send(
+        { method: "GET", url: url.trim(), headers: [["Accept", "application/json, application/yaml, text/yaml, */*"]], body: null },
+        useWorkspace.getState().settings,
+        new AbortController().signal,
+      );
+      if (res.status >= 400) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+      setText(decodeBody(res.body));
+      setFileName(url.trim().split("/").pop() || url.trim());
+    } catch (e) {
+      toast.error("Could not download the file", { description: (e as Error).message });
+    } finally {
+      setFetching(false);
+    }
+  };
+
   const doImport = () => {
     try {
-      if (effectiveKind === "collection") {
+      if (effectiveKind === "openapi") {
+        const col = collectionFromOpenApi(parseOpenApiText(text)!);
+        ws.addCollection(col);
+        ws.setSidebarView("collections");
+        toast.success(`Imported “${col.name}” — set {{baseUrl}} and credentials in the collection settings`);
+      } else if (effectiveKind === "collection") {
         const { collection } = parseCollectionJson(text);
         ws.addCollection(collection);
         ws.setSidebarView("collections");
@@ -129,8 +162,9 @@ export function ImportDialog({
         <DialogHeader>
           <DialogTitle>Import</DialogTitle>
           <DialogDescription>
-            Drop or paste JSON: Postman / Ferry collections, environments (Postman, Ferry, an array of <code className="font-mono">{"{key, value}"}</code>, or a
-            flat <code className="font-mono">{'{"KEY": "value"}'}</code> object) or a Ferry workspace backup.
+            Drop, paste or fetch: OpenAPI / Swagger (JSON or YAML), Postman / Ferry collections, environments (Postman, Ferry, an array of{" "}
+            <code className="font-mono">{"{key, value}"}</code>, or a flat <code className="font-mono">{'{"KEY": "value"}'}</code> object) or a Ferry workspace
+            backup.
           </DialogDescription>
         </DialogHeader>
 
@@ -152,7 +186,7 @@ export function ImportDialog({
             <input
               ref={fileRef}
               type="file"
-              accept=".json,application/json"
+              accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
               className="hidden"
               onChange={(e) => e.target.files?.[0] && void loadFile(e.target.files[0])}
             />
@@ -166,9 +200,25 @@ export function ImportDialog({
                   {fileName}
                 </>
               ) : (
-                "…or drop a .json file here, or paste below"
+                "…or drop a .json / .yaml file here, or paste below"
               )}
             </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Link2 className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void fetchUrl()}
+                placeholder="https://example.com/openapi.yaml"
+                className="h-8 pl-7 text-xs"
+                aria-label="Import from URL"
+              />
+            </div>
+            <Button size="sm" variant="outline" onClick={() => void fetchUrl()} disabled={!url.trim() || fetching}>
+              {fetching && <Loader2 className="animate-spin" />} Fetch
+            </Button>
           </div>
           <Textarea
             value={text}

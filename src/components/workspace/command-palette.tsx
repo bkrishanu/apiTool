@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useTheme } from "next-themes";
-import { FilePlus, FolderPlus, Keyboard, Layers, Moon, Settings, Terminal, Upload } from "lucide-react";
+import { Code2, Database, FilePlus, FolderPlus, Keyboard, Layers, Moon, Network, Play, Settings, Terminal, Upload } from "lucide-react";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { MethodBadge } from "@/components/common/method-badge";
 import { dialogs } from "@/components/dialogs/dialog-host";
@@ -70,6 +70,22 @@ export function CommandPalette() {
             <CommandItem onSelect={() => run(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"))}>
               <Moon /> Toggle theme
             </CommandItem>
+            <CommandItem onSelect={() => run(() => dialogs.queryService())}>
+              <Database /> AEP: Query Service editor
+            </CommandItem>
+            <CommandItem onSelect={() => run(() => dialogs.schemaBrowser())}>
+              <Network /> AEP: XDM schema browser
+            </CommandItem>
+            <CommandItem
+              onSelect={() =>
+                run(() => {
+                  const t = ws().tabs.find((x) => x.id === ws().activeTabId);
+                  if (t) dialogs.codeSnippet(t.id);
+                })
+              }
+            >
+              <Code2 /> Code snippet for the current request
+            </CommandItem>
             <CommandItem onSelect={() => run(() => dialogs.settings())}>
               <Settings /> Settings
             </CommandItem>
@@ -89,6 +105,18 @@ export function CommandPalette() {
                 <CommandItem value="env none" onSelect={() => run(() => ws().setActiveEnvironment(null))}>
                   <Layers /> No environment
                 </CommandItem>
+              </CommandGroup>
+            </>
+          )}
+          {collections.length > 0 && (
+            <>
+              <CommandSeparator />
+              <CommandGroup heading="Run collection">
+                {collections.map((c) => (
+                  <CommandItem key={c.id} value={`run ${c.name}`} onSelect={() => run(() => void dialogs.runner(c.id))}>
+                    <Play /> Run “{c.name}”
+                  </CommandItem>
+                ))}
               </CommandGroup>
             </>
           )}

@@ -46,6 +46,7 @@
 - **Body**: none, raw (JSON / text / XML / HTML / JS, with a JSON *Beautify* button), form-data (text and files), x-www-form-urlencoded, and binary.
 - **Capture**: copy a value from a response (JSON path, header, or status) into a variable. Use it to chain requests, for example to store an access token or a new resource id.
 - **Copy as cURL**, three ways: values resolved, secrets kept as `{{vars}}`, or all `{{vars}}`. **Import from cURL** with a dialog, or paste a command straight into the URL bar.
+- **Code snippets** for cURL, JavaScript `fetch`, Node.js `axios`, Python `requests`, Java `HttpClient`, Go `net/http` and PowerShell.
 
 **Responses**
 - Status (colour-coded), time and size.
@@ -57,13 +58,24 @@
 - Collections → nested folders → requests. Create, rename, duplicate, delete, **drag & drop**, search, and context menus.
 - Multiple tabs with unsaved-changes dots and preview tabs, plus a command palette (`Ctrl/⌘+K`) that searches every request.
 - History of every request sent, grouped by day. Click an entry to reopen it.
+- **Collection runner**: run a collection or folder in order, for N iterations or once per row of a **CSV / JSON data file**.
+  - Row columns become `{{variables}}`.
+  - Optional delay and stop-on-failure.
+  - Shows pass/fail per request with an expandable response, and exports results as JSON.
 - **Environments** you switch from the top bar, plus collection variables and globals. Variables can be marked **secret**.
-- **Import**: Postman collections (v2.0/v2.1), Postman environments, Ferry exports, and environment JSON (flat object or `[{key, value}]`). **Export** collections, environments, or a full workspace backup.
+- **Import**: **OpenAPI 3 / Swagger 2 specs** (JSON or YAML, from a file, by pasting, or by URL; becomes a collection with a `{{baseUrl}}` variable and auth), Postman collections (v2.0/v2.1), Postman environments, Ferry exports, and environment JSON (flat object or `[{key, value}]`). **Export** collections, environments, or a full workspace backup.
 
 **AEP**
 - **29 collections / 596 requests**, generated from Adobe's official OpenAPI specs, covering every API on the AEP reference site.
 - An **AEP environment template** with every required variable, and a **Getting Started** collection with token and connection checks.
 - Every AEP request sends `Authorization`, `x-api-key`, `x-gw-ims-org-id` and `x-sandbox-name` automatically.
+- **One environment per Developer Console project.** A token is saved to `{{ACCESS_TOKEN}}` in the environment that was active when the request was sent, and each environment keeps its own token. Create more with **New AEP environment (from template)**.
+- **Top-bar AEP helpers** (shown when the active environment is an AEP one):
+  - **Sandbox switcher**: lists your sandboxes and sets `{{SANDBOX_NAME}}`.
+  - **Token indicator**: shows time left, with *Get new token*.
+- **Tools menu**:
+  - **Query Service editor**: run batch queries and track their state, or run accelerated-store queries and see rows.
+  - **XDM schema browser**: tenant and global schemas, with a field tree and copy-path.
 
 **Look & feel**
 - Clean, dense, professional UI with light / dark / system themes and a teal accent.
@@ -165,11 +177,21 @@ You can also **import the values from JSON**: open the environment and click *Im
 
 Variables named like `*SECRET*`, `*TOKEN*` or `*PASSWORD*` are marked secret automatically. Postman environment exports and Ferry environment exports work too. A ready-made template is at [`public/aep/aep-environment.json`](public/aep/aep-environment.json).
 
+### Several projects or orgs?
+Create one environment per Developer Console project: **Active environment → New AEP environment (from template)**, or **Tools → New AEP environment**. Each environment has its own `CLIENT_ID` / `CLIENT_SECRET` / `IMS_ORG` / `SANDBOX_NAME`.
+
+When a token is generated, either automatically on send or with *Get access token* / *Get new token*, it is saved to `{{ACCESS_TOKEN}}` in **the environment that was active when the request started**, even if you switch environments while it is in flight. Switching back reuses that project's cached token until it nears expiry.
+
 ### 3. Send requests
 - Run **AEP – Getting Started → Get access token** to check your credentials. The token is captured into `{{ACCESS_TOKEN}}`.
 - In practice you don't have to: every AEP collection uses **Adobe IMS** auth, so the first request fetches a token automatically and later requests reuse it until shortly before it expires.
 - Run **List sandboxes (connection check)** to confirm org and permission access.
 - Browse the **AEP API library** in the sidebar, or press `Ctrl/⌘+K` and type an operation name.
+- Use the **sandbox switcher** in the top bar to change `{{SANDBOX_NAME}}`.
+- **Tools → Query Service editor**:
+  - *Batch query* submits SQL to `POST /queries` and tracks it until it finishes (state, duration, row count, errors). Adobe's REST API doesn't return SELECT rows, so write results with `CREATE TABLE AS SELECT` / `INSERT INTO`, or use a PostgreSQL client.
+  - *Accelerated store* (`POST /accelerated-queries`) returns rows directly, but only for accelerated-store databases.
+- **Tools → XDM schema browser** lists tenant and global schemas and shows each one's full field tree. *Open as request* turns the call into a tab.
 
 AEP templates are **read-only**. Edit freely and use **Save copy…** to keep your version, or **Fork collection** from a collection's menu to get an editable copy of the whole thing.
 
@@ -233,12 +255,15 @@ npm run aep:import -- --fresh # re-download every spec first
 ## Testing
 
 ```bash
-npm test                          # 56 unit tests
+npm test                          # 67 unit tests
 npx playwright install chromium   # once
-npm run test:e2e                  # 7 end-to-end tests (starts `next dev` on port 3211)
+npm run test:e2e                  # 15 end-to-end tests (starts `next dev` on port 3211)
 ```
 
-The end-to-end tests mock `/api/proxy`, so they need neither network access nor Adobe credentials. One of them checks the full AEP flow: automatic IMS token, then `Authorization`, `x-api-key`, `x-gw-ims-org-id` and `x-sandbox-name` on the API call.
+The end-to-end tests mock `/api/proxy`, so they need neither network access nor Adobe credentials. They cover:
+- the full AEP flow: automatic IMS token, then `Authorization`, `x-api-key`, `x-gw-ims-org-id` and `x-sandbox-name` on the API call;
+- **per-environment tokens** across two projects;
+- the sandbox switcher, Query Service, schema browser, code snippets, OpenAPI import, and the runner with a CSV data file.
 
 ## Project structure
 
@@ -252,6 +277,8 @@ src/
   proxy.ts                    password gate (Next.js 16 "proxy", formerly middleware)
   components/
     workspace/                shell, top bar, tabs, command palette
+    aep/                      sandbox switcher, token indicator, Query Service, schema browser
+    runner/                   collection runner
     sidebar/                  collections tree (drag & drop), AEP library, environments, history
     request/                  URL bar, params/headers tables, auth, body, captures
     response/                 response viewer
@@ -264,7 +291,10 @@ src/
     prepare.ts                auth inheritance + final request assembly
     execute.ts transport.ts   send flow, tokens, captures, history
     curl.ts importers.ts      cURL import/export, Postman / env / workspace import
-    openapi/convert.ts        OpenAPI → collection converter
+    snippets.ts csv.ts        code generators, runner data files
+    aep-client.ts             AEP helper calls (uses the active environment's credentials)
+    openapi/convert.ts        OpenAPI → collection converter (AEP generator + user imports)
+    openapi/import.ts         OpenAPI detection (JSON/YAML) + {{baseUrl}} / auth mapping
     server/                   network guard, rate limit, session signing
   store/                      Zustand stores (persisted workspace, runtime state)
 public/aep/                   generated AEP collections + environment template
@@ -275,14 +305,11 @@ docs/DECISIONS.md             design decision log
 
 ## Roadmap
 
-Ideas for after v1. See [docs/DECISIONS.md](docs/DECISIONS.md) for what's in and out of scope today.
+Ideas for future releases. See [docs/DECISIONS.md](docs/DECISIONS.md) for what's in and out of scope today.
 
-- Pre-request and test scripts (sandboxed JS) with assertions and a test-results tab.
-- Collection runner: run a folder in sequence, with a CSV/JSON data file.
-- Code snippets beyond cURL: fetch, axios, Python `requests`, Java, Go.
-- OpenAPI import for any API (the converter already exists).
+- Pre-request and test scripts (sandboxed JS) with assertions and a test-results tab. The runner already reports pass/fail by status code.
+- Query Service results for SELECT through the PostgreSQL interface (server-side `pg` connection).
 - Response diff between runs, and saved example responses.
-- AEP helpers: sandbox switcher in the top bar, token-expiry indicator, Query Service SQL editor, XDM schema browser.
 - GraphQL mode; WebSocket / Server-Sent Events.
 - Optional cloud sync, workspaces and share links.
 - PWA / offline install.

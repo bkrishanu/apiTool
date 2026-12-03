@@ -16,6 +16,7 @@ import {
   type Variable,
 } from "./types";
 import { paramsFromUrl, syncPathVariables, urlWithParams } from "./url";
+import { parseOpenApiText } from "./openapi/import";
 
 export class ImportError extends Error {}
 
@@ -398,8 +399,9 @@ export function exportWorkspace(data: { collections: Collection[]; environments:
   };
 }
 
-/** Detect what kind of JSON was dropped into the import dialog. */
-export function detectImportKind(text: string): "collection" | "environment" | "workspace" | "unknown" {
+/** Detect what kind of document was dropped into the import dialog. */
+export function detectImportKind(text: string): "collection" | "environment" | "workspace" | "openapi" | "unknown" {
+  if (parseOpenApiText(text)) return "openapi";
   let data: unknown;
   try {
     data = JSON.parse(text);

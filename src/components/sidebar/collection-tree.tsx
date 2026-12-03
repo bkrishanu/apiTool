@@ -16,6 +16,7 @@ import {
   Lock,
   MoreHorizontal,
   Pencil,
+  Play,
   Settings2,
   Trash2,
 } from "lucide-react";
@@ -181,10 +182,15 @@ function ItemNode({ item, depth, parentId, index, ctx }: { item: TreeItem; depth
     if (ok) ws().deleteItem(colId, item.id);
   };
 
+  const runFolder: MenuItemSpec = { label: "Run folder…", icon: <Play />, onSelect: () => void dialogs.runner(colId, item.id) };
   const menu: MenuItemSpec[] = ctx.readOnly
-    ? [{ label: "Fork collection to edit", icon: <GitFork />, onSelect: () => void forkCollection(ctx.collection) }]
+    ? [
+        ...(item.kind === "folder" ? [runFolder] : []),
+        { label: "Fork collection to edit", icon: <GitFork />, onSelect: () => void forkCollection(ctx.collection) },
+      ]
     : item.kind === "folder"
       ? [
+          runFolder,
           { label: "Add request", icon: <FilePlus />, onSelect: () => ws().newRequestIn(colId, item.id) },
           {
             label: "Add folder",
@@ -330,13 +336,16 @@ export function CollectionNode({
   };
   const drop = useDropTarget(ctx, { id: null, kind: "collection", parentId: null, index: 0 });
 
+  const runCollection: MenuItemSpec = { label: "Run collection…", icon: <Play />, onSelect: () => void dialogs.runner(collection.id) };
   const menu: MenuItemSpec[] = readOnly
     ? [
+        runCollection,
         { label: "View settings", icon: <Settings2 />, onSelect: () => dialogs.collection(collection.id) },
         { label: "Fork to my collections", icon: <GitFork />, onSelect: () => void forkCollection(collection) },
         { label: "Export", icon: <Download />, onSelect: () => downloadJson(exportCollection(collection), `${slugify(collection.name)}.collection.json`) },
       ]
     : [
+        runCollection,
         { label: "Add request", icon: <FilePlus />, onSelect: () => ws().newRequestIn(collection.id, null) },
         {
           label: "Add folder",
