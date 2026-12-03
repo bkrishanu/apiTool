@@ -226,7 +226,21 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
           </TabsContent>
 
           <TabsContent value="auth" className="mt-0">
-            <AuthEditor auth={draft.auth} onChange={(auth) => update((d) => ({ ...d, auth }))} vars={vars} collection={collection} inheritedFrom={effective} />
+            <AuthEditor
+              auth={draft.auth}
+              onChange={(auth) => update((d) => ({ ...d, auth }))}
+              vars={vars}
+              collection={collection}
+              inheritedFrom={effective}
+              onOpenSource={
+                tab.origin
+                  ? () =>
+                      effective.level === "folder" && effective.folderId
+                        ? dialogs.folder(tab.origin!.collectionId, effective.folderId)
+                        : dialogs.collection(tab.origin!.collectionId)
+                  : undefined
+              }
+            />
           </TabsContent>
 
           <TabsContent value="headers" className="mt-0 flex flex-col gap-3">

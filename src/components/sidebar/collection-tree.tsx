@@ -185,7 +185,9 @@ function ItemNode({ item, depth, parentId, index, ctx }: { item: TreeItem; depth
   const runFolder: MenuItemSpec = { label: "Run folder…", icon: <Play />, onSelect: () => void dialogs.runner(colId, item.id) };
   const menu: MenuItemSpec[] = ctx.readOnly
     ? [
-        ...(item.kind === "folder" ? [runFolder] : []),
+        ...(item.kind === "folder" ? [runFolder, { label: "View folder settings", icon: <Settings2 />, onSelect: () => dialogs.folder(colId, item.id) }] : []),
+        { label: "View collection settings", icon: <Settings2 />, onSelect: () => dialogs.collection(colId) },
+        "separator" as const,
         { label: "Fork collection to edit", icon: <GitFork />, onSelect: () => void forkCollection(ctx.collection) },
       ]
     : item.kind === "folder"

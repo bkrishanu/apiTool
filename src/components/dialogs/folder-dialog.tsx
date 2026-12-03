@@ -13,6 +13,7 @@ import type { FolderItem } from "@/lib/types";
 import { useRuntime } from "@/store/runtime";
 import { useWorkspace } from "@/store/workspace";
 import { newRequest } from "@/lib/factories";
+import { dialogs } from "./dialog-host";
 
 export function FolderDialog({ collectionId, folderId, onClose }: { collectionId: string; folderId: string; onClose: () => void }) {
   const userCol = useWorkspace((s) => s.collections.find((c) => c.id === collectionId));
@@ -44,7 +45,17 @@ export function FolderDialog({ collectionId, folderId, onClose }: { collectionId
         </div>
         <div className="flex flex-col gap-2">
           <Label>Authorization</Label>
-          <AuthEditor auth={folder.auth} onChange={(auth) => set({ auth })} vars={vars} collection={col} inheritedFrom={inherited} readOnly={ro} />
+          <AuthEditor
+            auth={folder.auth}
+            onChange={(auth) => set({ auth })}
+            vars={vars}
+            collection={col}
+            inheritedFrom={inherited}
+            readOnly={ro}
+            onOpenSource={() =>
+              inherited.level === "folder" && inherited.folderId ? dialogs.folder(collectionId, inherited.folderId) : dialogs.collection(collectionId)
+            }
+          />
         </div>
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>

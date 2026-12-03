@@ -126,6 +126,12 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
   const frame = bare
     ? "rounded-none border-0 bg-transparent focus-visible:bg-muted/40"
     : "rounded-md border border-input bg-background dark:bg-input/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
+  // The highlighted variant paints its text in an overlay *behind* a transparent input, so the
+  // background must sit on the wrapper — an opaque input background would hide the text.
+  const overlayFrame = bare
+    ? "rounded-none border-0"
+    : "rounded-md border border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
+  const wrapperBg = bare ? "has-[input:focus-visible]:bg-muted/40" : "rounded-md bg-background dark:bg-input/30";
 
   if (masked) {
     return (
@@ -147,7 +153,7 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
   const entry = hover ? vars.get(hover.name) : undefined;
 
   return (
-    <div className={cn("relative min-w-0", className)}>
+    <div className={cn("relative min-w-0", wrapperBg, className)}>
       <div
         ref={overlayRef}
         aria-hidden
@@ -226,7 +232,7 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
         className={cn(
           "relative w-full min-w-0 bg-transparent font-mono text-transparent caret-foreground outline-none transition-colors placeholder:text-muted-foreground/70 selection:bg-primary/25 selection:text-foreground",
           sizeCls,
-          frame,
+          overlayFrame,
           bare && "bg-transparent",
         )}
         {...rest}

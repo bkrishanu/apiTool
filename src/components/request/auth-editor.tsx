@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { Info, KeyRound, Loader2, RefreshCw } from "lucide-react";
+import { Info, KeyRound, Loader2, RefreshCw, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -128,6 +128,7 @@ export function AuthEditor({
   vars,
   collection,
   inheritedFrom,
+  onOpenSource,
   allowInherit = true,
   readOnly,
 }: {
@@ -136,7 +137,9 @@ export function AuthEditor({
   vars: VarMap;
   collection?: Collection;
   /** Effective auth when `inherit` is selected. */
-  inheritedFrom?: { auth: AuthConfig; source: string };
+  inheritedFrom?: { auth: AuthConfig; source: string; level?: string };
+  /** Opens the folder / collection settings where the inherited auth is defined. */
+  onOpenSource?: () => void;
   allowInherit?: boolean;
   readOnly?: boolean;
 }) {
@@ -168,18 +171,25 @@ export function AuthEditor({
       </Field>
 
       {auth.type === "inherit" && (
-        <div className="flex items-start gap-2 rounded-md border bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-start gap-2 rounded-md border bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
           <Info className="mt-0.5 size-4 shrink-0" />
-          <span>
+          <span className="min-w-0 flex-1">
             {inheritedFrom && inheritedFrom.auth.type !== "none" ? (
               <>
-                Uses <strong className="text-foreground">{LABELS[inheritedFrom.auth.type]}</strong> from {inheritedFrom.source}. Change it in the collection or
-                folder settings.
+                Uses <strong className="text-foreground">{LABELS[inheritedFrom.auth.type]}</strong> from {inheritedFrom.source}.{" "}
+                {collection?.readOnly
+                  ? "This is a read-only AEP template: fork the collection (⋯ menu) to change it, or pick a different type above for just this request."
+                  : `Change it in the ${inheritedFrom.level === "folder" ? "folder" : "collection"} settings, or pick a different type above for just this request.`}
               </>
             ) : (
               <>The parent folder / collection has no auth, so no credentials are sent.</>
             )}
           </span>
+          {onOpenSource && inheritedFrom && inheritedFrom.auth.type !== "none" && (
+            <Button size="xs" variant="outline" onClick={onOpenSource}>
+              <Settings2 /> {collection?.readOnly ? "View" : "Open"} {inheritedFrom.level === "folder" ? "folder" : "collection"} settings
+            </Button>
+          )}
         </div>
       )}
 

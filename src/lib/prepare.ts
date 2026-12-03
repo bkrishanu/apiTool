@@ -22,17 +22,19 @@ export interface EffectiveAuth {
   auth: AuthConfig;
   /** Where the auth came from, for display ("Collection", folder name, "Request"). */
   source: string;
+  level: "request" | "folder" | "collection" | "none";
+  folderId?: string;
 }
 
 /** Walk request → folders (nearest first) → collection until a non-inherit auth is found. */
 export function resolveEffectiveAuth(request: RequestItem, ancestors: FolderItem[], collection?: Pick<Collection, "auth" | "name">): EffectiveAuth {
-  if (request.auth.type !== "inherit") return { auth: request.auth, source: "Request" };
+  if (request.auth.type !== "inherit") return { auth: request.auth, source: "Request", level: "request" };
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const f = ancestors[i];
-    if (f.auth.type !== "inherit") return { auth: f.auth, source: `Folder “${f.name}”` };
+    if (f.auth.type !== "inherit") return { auth: f.auth, source: `Folder “${f.name}”`, level: "folder", folderId: f.id };
   }
-  if (collection && collection.auth.type !== "inherit") return { auth: collection.auth, source: `Collection “${collection.name}”` };
-  return { auth: { type: "none" }, source: "None" };
+  if (collection && collection.auth.type !== "inherit") return { auth: collection.auth, source: `Collection “${collection.name}”`, level: "collection" };
+  return { auth: { type: "none" }, source: "None", level: "none" };
 }
 
 export interface PrepareContext {
