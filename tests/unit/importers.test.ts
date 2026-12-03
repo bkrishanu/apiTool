@@ -141,3 +141,47 @@ describe("collection import", () => {
     expect(() => parseCollectionJson('{"foo":1}')).toThrow(ImportError);
   });
 });
+
+describe("Adobe Developer Console Postman environment", () => {
+  // same shape as the file the Developer Console downloads (values are fake)
+  const exported = {
+    name: "Super Admin",
+    values: [
+      { type: "text", value: "p8e-FAKE", key: "CLIENT_SECRET", enabled: true },
+      { type: "text", value: "abc123clientid", key: "API_KEY", enabled: true },
+      { type: "text", value: "", key: "ACCESS_TOKEN", enabled: true },
+      { type: "text", value: ["AdobeID", "openid", "read_organizations"], key: "SCOPES", enabled: true },
+      { type: "text", value: "TECH@techacct.adobe.com", key: "TECHNICAL_ACCOUNT_ID", enabled: true },
+      { type: "text", value: "ims-na1.adobelogin.com", key: "IMS", enabled: true },
+      { type: "text", value: "ORG123@AdobeOrg", key: "IMS_ORG", enabled: true },
+    ],
+  };
+
+  it("is read as a Postman environment, with list values joined", () => {
+    const env = parseEnvironmentJson(JSON.stringify(exported));
+    expect(env.format).toBe("postman");
+    expect(env.name).toBe("Super Admin");
+    const get = (k: string) => env.variables.find((v) => v.key === k);
+    expect(get("SCOPES")?.value).toBe("AdobeID,openid,read_organizations");
+    expect(get("CLIENT_SECRET")?.secret).toBe(true);
+    expect(get("ACCESS_TOKEN")?.secret).toBe(true);
+  });
+
+  it("maps API_KEY / IMS to Ferry's AEP names and adds missing template variables", () => {
+    const env = parseEnvironmentJson(JSON.stringify(exported));
+    const get = (k: string) => env.variables.find((v) => v.key === k)?.value;
+    expect(get("CLIENT_ID")).toBe("abc123clientid");
+    expect(get("IMS_HOST")).toBe("https://ims-na1.adobelogin.com");
+    expect(get("PLATFORM_GATEWAY")).toBe("https://platform.adobe.io");
+    expect(get("SANDBOX_NAME")).toBe("prod");
+    expect(get("SCOPES")).toBe("AdobeID,openid,read_organizations"); // the export's scopes win over the template
+    expect(env.adobe?.mapped).toEqual(["API_KEY → CLIENT_ID", "IMS → IMS_HOST"]);
+    expect(env.variables.find((v) => v.key === "API_KEY")?.secret).toBeFalsy();
+  });
+
+  it("leaves non-Adobe environments untouched", () => {
+    const env = parseEnvironmentJson(JSON.stringify({ BASE_URL: "https://x", TOKEN: "t" }));
+    expect(env.adobe).toBeUndefined();
+    expect(env.variables).toHaveLength(2);
+  });
+});

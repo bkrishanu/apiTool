@@ -69,7 +69,14 @@ export function ImportDialog({
         };
       }
       const env = parseEnvironmentJson(text);
-      return { ok: true as const, summary: `${FORMAT_LABEL[env.format]} · ${env.variables.length} variables${env.name ? ` · “${env.name}”` : ""}`, env };
+      const adobe = env.adobe
+        ? ` · Adobe Developer Console credentials${env.adobe.mapped.length ? ` (${env.adobe.mapped.join(", ")})` : ""}${env.adobe.added.length ? `, ${env.adobe.added.length} AEP variables added` : ""}`
+        : "";
+      return {
+        ok: true as const,
+        summary: `${FORMAT_LABEL[env.format]} · ${env.variables.length} variables${env.name ? ` · “${env.name}”` : ""}${adobe}`,
+        env,
+      };
     } catch (e) {
       return { ok: false as const, summary: e instanceof ImportError ? e.message : `Could not read this JSON: ${(e as Error).message}` };
     }

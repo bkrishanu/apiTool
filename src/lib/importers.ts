@@ -17,6 +17,7 @@ import {
 } from "./types";
 import { paramsFromUrl, syncPathVariables, urlWithParams } from "./url";
 import { parseOpenApiText } from "./openapi/import";
+import { AEP_ENV_TEMPLATE } from "./aep";
 
 export class ImportError extends Error {}
 
@@ -39,7 +40,8 @@ const ferryEnvSchema = z.object({
 const postmanEnvSchema = z
   .object({
     name: z.string().optional(),
-    values: z.array(z.object({ key: z.string(), value: scalar.optional(), enabled: z.boolean().optional(), type: z.string().optional() }).passthrough()),
+    // Postman stores text, but some exports (e.g. Adobe Developer Console) put arrays in `value`
+    values: z.array(z.object({ key: z.string(), value: z.unknown().optional(), enabled: z.boolean().optional(), type: z.string().optional() }).passthrough()),
   })
   .passthrough();
 
@@ -62,6 +64,8 @@ function toStr(v: unknown): string {
   if (v === null || v === undefined) return "";
   if (typeof v === "string") return v;
   if (typeof v === "number" || typeof v === "boolean") return String(v);
+  // a list of plain values (e.g. OAuth scopes) becomes "a,b,c"
+  if (Array.isArray(v) && v.every((x) => ["string", "number", "boolean"].includes(typeof x))) return v.join(",");
   return JSON.stringify(v);
 }
 
@@ -69,6 +73,39 @@ export interface ParsedEnvironment {
   name?: string;
   variables: Variable[];
   format: "ferry" | "postman" | "array" | "object";
+  /** Recognised as Adobe Developer Console credentials and mapped to Ferry's AEP variable names. */
+  adobe?: { mapped: string[]; added: string[] };
+}
+
+/**
+ * Adobe Developer Console's Postman downloads use API_KEY (= client id) and IMS (host without scheme).
+ * Map them to the names Ferry's AEP collections use and fill in missing AEP template variables.
+ */
+export function normalizeAdobeVariables(vars: Variable[]): { variables: Variable[]; adobe?: { mapped: string[]; added: string[] } } {
+  const has = (k: string) => vars.some((v) => v.key === k);
+  const get = (k: string) => vars.find((v) => v.key === k)?.value ?? "";
+  const looksAdobe = has("IMS_ORG") && (has("CLIENT_ID") || has("API_KEY")) && (has("CLIENT_SECRET") || has("ACCESS_TOKEN"));
+  if (!looksAdobe) return { variables: vars };
+
+  const mapped: string[] = [];
+  const out = vars.map((v) => (v.key === "API_KEY" ? { ...v, secret: false } : v));
+  if (!has("CLIENT_ID") && has("API_KEY")) {
+    out.push(variable("CLIENT_ID", get("API_KEY")));
+    mapped.push("API_KEY → CLIENT_ID");
+  }
+  if (!has("IMS_HOST") && has("IMS") && get("IMS")) {
+    const host = get("IMS").trim();
+    out.push(variable("IMS_HOST", /^https?:\/\//i.test(host) ? host : `https://${host}`));
+    mapped.push("IMS → IMS_HOST");
+  }
+  const added: string[] = [];
+  for (const [key, value, secret, description] of AEP_ENV_TEMPLATE) {
+    if (out.some((v) => v.key === key)) continue;
+    out.push({ ...variable(key, value, secret), description });
+    added.push(key);
+  }
+  for (const v of out) if (/^(CLIENT_SECRET|ACCESS_TOKEN)$/.test(v.key)) v.secret = true;
+  return { variables: out, adobe: { mapped, added } };
 }
 
 /**
@@ -79,6 +116,12 @@ export interface ParsedEnvironment {
  *  - Flat object                { "KEY": "value", ... }
  */
 export function parseEnvironmentJson(text: string): ParsedEnvironment {
+  const parsed = parseEnvironmentFormats(text);
+  const { variables, adobe } = normalizeAdobeVariables(parsed.variables);
+  return { ...parsed, variables, ...(adobe ? { adobe } : {}) };
+}
+
+function parseEnvironmentFormats(text: string): ParsedEnvironment {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -100,7 +143,9 @@ export function parseEnvironmentJson(text: string): ParsedEnvironment {
     return {
       name: postman.data.name,
       format: "postman",
-      variables: postman.data.values.map((v) => variable(v.key, toStr(v.value), v.type === "secret", v.enabled ?? true)),
+      variables: postman.data.values.map((v) =>
+        variable(v.key, toStr(v.value), v.type === "secret" || /secret|password|token/i.test(v.key), v.enabled ?? true),
+      ),
     };
   }
 
