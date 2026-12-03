@@ -1,0 +1,252 @@
+"use client";
+
+import * as React from "react";
+import { toast } from "sonner";
+import { FileJson, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { countRequests } from "@/lib/tree";
+import { detectImportKind, ImportError, mergeVariables, parseCollectionJson, parseEnvironmentJson, parseWorkspaceJson } from "@/lib/importers";
+import { useWorkspace } from "@/store/workspace";
+import { cn } from "@/lib/utils";
+
+const FORMAT_LABEL: Record<string, string> = {
+  ferry: "Ferry export",
+  postman: "Postman",
+  array: "Array of key/value pairs",
+  object: "Flat JSON object",
+};
+
+/** Import collections, environments (manual JSON or files) and workspace backups. */
+export function ImportDialog({
+  open,
+  onClose,
+  defaultKind,
+  defaultEnvTarget = "new",
+}: {
+  open: boolean;
+  onClose: () => void;
+  defaultKind?: "environment";
+  defaultEnvTarget?: string;
+}) {
+  const ws = useWorkspace();
+  const [text, setText] = React.useState("");
+  const [fileName, setFileName] = React.useState<string | null>(null);
+  const [envTarget, setEnvTarget] = React.useState<string>(defaultEnvTarget);
+  const [envName, setEnvName] = React.useState("");
+  const [workspaceMode, setWorkspaceMode] = React.useState<"merge" | "replace">("merge");
+  const [dragOver, setDragOver] = React.useState(false);
+  const fileRef = React.useRef<HTMLInputElement>(null);
+
+  const kind = React.useMemo(() => (text.trim() ? detectImportKind(text) : null), [text]);
+  const effectiveKind = kind === "environment" || (defaultKind === "environment" && kind === "unknown") ? "environment" : kind;
+
+  const preview = React.useMemo(() => {
+    if (!text.trim()) return null;
+    try {
+      if (effectiveKind === "collection") {
+        const { collection, format } = parseCollectionJson(text);
+        return { ok: true as const, summary: `${FORMAT_LABEL[format]} collection “${collection.name}” · ${countRequests(collection.items)} requests` };
+      }
+      if (effectiveKind === "workspace") {
+        const w = parseWorkspaceJson(text);
+        return {
+          ok: true as const,
+          summary: `Workspace backup · ${w.collections.length} collections, ${w.environments.length} environments, ${w.globals.length} globals`,
+        };
+      }
+      const env = parseEnvironmentJson(text);
+      return { ok: true as const, summary: `${FORMAT_LABEL[env.format]} · ${env.variables.length} variables${env.name ? ` · “${env.name}”` : ""}`, env };
+    } catch (e) {
+      return { ok: false as const, summary: e instanceof ImportError ? e.message : `Could not read this JSON: ${(e as Error).message}` };
+    }
+  }, [text, effectiveKind]);
+
+  const reset = () => {
+    setText("");
+    setFileName(null);
+    setEnvName("");
+    setEnvTarget(defaultEnvTarget);
+  };
+
+  const loadFile = async (file: File) => {
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("That file is larger than 10 MB.");
+      return;
+    }
+    setFileName(file.name);
+    setText(await file.text());
+  };
+
+  const doImport = () => {
+    try {
+      if (effectiveKind === "collection") {
+        const { collection } = parseCollectionJson(text);
+        ws.addCollection(collection);
+        ws.setSidebarView("collections");
+        toast.success(`Imported “${collection.name}”`);
+      } else if (effectiveKind === "workspace") {
+        ws.replaceWorkspace(parseWorkspaceJson(text), workspaceMode);
+        toast.success(workspaceMode === "replace" ? "Workspace restored" : "Workspace merged");
+      } else {
+        const env = parseEnvironmentJson(text);
+        if (envTarget === "new") {
+          const id = ws.createEnvironment(envName.trim() || env.name || fileName?.replace(/\.json$/i, "") || "Imported environment", env.variables);
+          ws.setActiveEnvironment(id);
+          toast.success(`Created environment with ${env.variables.length} variables`);
+        } else if (envTarget === "globals") {
+          ws.setGlobals(mergeVariables(ws.globals, env.variables));
+          toast.success(`Merged ${env.variables.length} variables into globals`);
+        } else {
+          const target = ws.environments.find((e) => e.id === envTarget);
+          if (target) ws.updateEnvironment(target.id, { variables: mergeVariables(target.variables, env.variables) });
+          toast.success(`Merged ${env.variables.length} variables into “${target?.name}”`);
+        }
+        ws.setSidebarView("environments");
+      }
+      reset();
+      onClose();
+    } catch (e) {
+      toast.error("Import failed", { description: (e as Error).message });
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) {
+          reset();
+          onClose();
+        }
+      }}
+    >
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Import</DialogTitle>
+          <DialogDescription>
+            Drop or paste JSON: Postman / Ferry collections, environments (Postman, Ferry, an array of <code className="font-mono">{"{key, value}"}</code>, or a
+            flat <code className="font-mono">{'{"KEY": "value"}'}</code> object) or a Ferry workspace backup.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) void loadFile(f);
+          }}
+          className={cn("flex flex-col gap-2 rounded-lg border border-dashed p-3 transition-colors", dragOver && "border-primary bg-primary/5")}
+        >
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => e.target.files?.[0] && void loadFile(e.target.files[0])}
+            />
+            <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
+              <Upload /> Choose file
+            </Button>
+            <span className="truncate text-xs text-muted-foreground">
+              {fileName ? (
+                <>
+                  <FileJson className="mr-1 inline size-3.5" />
+                  {fileName}
+                </>
+              ) : (
+                "…or drop a .json file here, or paste below"
+              )}
+            </span>
+          </div>
+          <Textarea
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setFileName(null);
+            }}
+            placeholder={'{\n  "CLIENT_ID": "…",\n  "IMS_ORG": "…@AdobeOrg",\n  "SANDBOX_NAME": "prod"\n}'}
+            className="max-h-64 min-h-36 font-mono text-xs"
+            spellCheck={false}
+          />
+        </div>
+
+        {preview && <p className={cn("text-xs", preview.ok ? "text-success" : "text-destructive")}>{preview.summary}</p>}
+
+        {preview?.ok && effectiveKind === "environment" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label>Import into</Label>
+              <Select value={envTarget} onValueChange={setEnvTarget}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="new">A new environment</SelectItem>
+                  <SelectItem value="globals">Globals (merge)</SelectItem>
+                  {ws.environments.map((e) => (
+                    <SelectItem key={e.id} value={e.id}>
+                      {e.name} (merge)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {envTarget === "new" && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="env-name">Environment name</Label>
+                <Input
+                  id="env-name"
+                  value={envName}
+                  onChange={(e) => setEnvName(e.target.value)}
+                  placeholder={(preview && "env" in preview && preview.env?.name) || fileName?.replace(/\.json$/i, "") || "e.g. AEP – Dev sandbox"}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {preview?.ok && effectiveKind === "workspace" && (
+          <div className="flex flex-col gap-1.5">
+            <Label>Mode</Label>
+            <Select value={workspaceMode} onValueChange={(v) => setWorkspaceMode(v as "merge" | "replace")}>
+              <SelectTrigger className="w-72">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="merge">Merge with my workspace</SelectItem>
+                <SelectItem value="replace">Replace my workspace</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => {
+              reset();
+              onClose();
+            }}
+          >
+            Cancel
+          </Button>
+          <Button onClick={doImport} disabled={!preview?.ok}>
+            Import
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

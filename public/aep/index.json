@@ -1,0 +1,267 @@
+{
+  "generatedAt": "2026-12-03T19:22:49.870Z",
+  "source": "https://github.com/AdobeDocs/experience-platform-apis",
+  "collections": [
+    {
+      "id": "aep-getting-started",
+      "slug": "getting-started",
+      "name": "AEP – Getting Started",
+      "description": "Start here. Fill in the AEP environment (Client ID, Client Secret, IMS Org, Sandbox), then run “Get access token” — the token is stored in {{ACCESS_TOKEN}} automatically. Every AEP collection also fetches and refreshes the token on its own (Adobe IMS auth on the collection).",
+      "requestCount": 3,
+      "file": "getting-started.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/"
+    },
+    {
+      "id": "aep-access-control",
+      "slug": "access-control",
+      "name": "Access Control API",
+      "description": "Access Control in Adobe Experience Platform allows organization administrators to assign roles and permissions for various Platform capabilities. The Access Control API provides a public endpoint to retrieve effective policies for a user on given resources within a specified sandbox. All other access control capabilities are provided through the [Adobe Admin Console](https://adminconsole.adobe.com).\n- Related documentation:\n    - [Access Control documentation](https://adobe.com/go/access-control-overview-en)",
+      "requestCount": 19,
+      "file": "access-control.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/access-control/"
+    },
+    {
+      "id": "aep-ad-hoc-activation",
+      "slug": "ad-hoc-activation",
+      "name": "Ad Hoc Activation API",
+      "description": "Use the Ad Hoc Activation API to activate audiences on-demand to batch file-based destinations in Adobe Experience Platform, without waiting for the next scheduled export.\n- **Related documentation**:\n    - [Ad hoc activation API overview](https://experienceleague.adobe.com/en/docs/experience-platform/destinations/api/ad-hoc-activation-api)\n    - [Activate audiences to file-based destinations using the Flow Service API](https://experienceleague.adobe.com/en/docs/experience-platform/destinations/api/activate-segments-file-based-destinations)\n    - [Export files on-demand to batch destinations using the Experience Platform UI](https://experienceleague.adobe.com/en/docs/experience-platform/destinations/ui/activate/export-file-now)\n    - [Destinations overview](https://experienceleague.adobe.com/en/docs/experience-platform/destinations/home)",
+      "requestCount": 1,
+      "file": "ad-hoc-activation.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/ad-hoc-activation/"
+    },
+    {
+      "id": "aep-audit-query",
+      "slug": "audit-query",
+      "name": "Audit Query API",
+      "description": "Adobe Experience Platform allows you to audit user activity for various services and capabilities in the form of audit logs. Each action recorded in a log contains metadata that indicates the action type, date and time, the email ID of the user who performed the action, and additional attributes relevant to the action type.",
+      "requestCount": 2,
+      "file": "audit-query.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/audit-query/"
+    },
+    {
+      "id": "aep-batch-ingestion",
+      "slug": "batch-ingestion",
+      "name": "Batch Ingestion API",
+      "description": "Batch ingestion allows you to ingest data into Adobe Experience Platform as batch files. \nBatches are units of data that consist of one or more files to be ingested as a single \nunit. Once ingested, batches provide metadata that describes the number of records \nsuccessfully ingested, as well as any failed records and associated error messages.",
+      "requestCount": 7,
+      "file": "batch-ingestion.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/batch-ingestion/"
+    },
+    {
+      "id": "aep-catalog",
+      "slug": "catalog",
+      "name": "Catalog Service API",
+      "description": "Catalog is the system of record for data location and lineage within Adobe Experience Platform. Catalog Service does not contain the actual files or directories that contain the data. Instead, it holds the metadata and description of those files and directories.",
+      "requestCount": 20,
+      "file": "catalog.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/catalog/"
+    },
+    {
+      "id": "aep-data-access",
+      "slug": "data-access",
+      "name": "Data Access API",
+      "description": "Data Access supports limited data egress from Adobe Experience Platform for very particular synchronous use cases. \nThis API has a 60-second response time limit. For large data exports or regular data integration, you should use \ndataset export destinations.",
+      "requestCount": 6,
+      "file": "data-access.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/data-access/"
+    },
+    {
+      "id": "aep-data-distiller-auth",
+      "slug": "data-distiller-auth",
+      "name": "Data Distiller Authorization API",
+      "description": "Use the Adobe Experience Platform Data Distiller Authorization API to manage IP-based access restrictions for Query Service by controlling which IP addresses are allowed. With this tool, you can configure, enforce, and monitor IP-based restrictions to meet stringent security standards within Adobe Experience Platform.",
+      "requestCount": 4,
+      "file": "data-distiller-auth.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/data-distiller-auth/"
+    },
+    {
+      "id": "aep-data-hygiene",
+      "slug": "data-hygiene",
+      "name": "Data Hygiene API",
+      "description": "Use the Data Hygiene REST API to schedule expiration dates for datasets or delete stored customer personal data in Experience Platform.\n- **Related documentation**:\n  - [Advanced Data Lifecycle Management overview](https://experienceleague.adobe.com/en/docs/experience-platform/data-lifecycle/home)\n  - [Quota endpoint](https://experienceleague.adobe.com/en/docs/experience-platform/data-lifecycle/api/quota)\n  - [Workorder endpoint](https://experienceleague.adobe.com/en/docs/experience-platform/data-lifecycle/api/workorder)\n  - [Dataset expiration endpoint](https://experienceleague.adobe.com/en/docs/experience-platform/data-lifecycle/api/dataset-expiration)\n  - [Best practices for Advanced Data Lifecycle Management](https://experienceleague.adobe.com/en/docs/experience-platform/data-lifecycle/best-practices)",
+      "requestCount": 11,
+      "file": "data-hygiene.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/data-hygiene/"
+    },
+    {
+      "id": "aep-data-prep",
+      "slug": "data-prep",
+      "name": "Data Prep API",
+      "description": "Data Prep allows data engineers to map, transform, and validate data to and from Experience Data Model (XDM). Use the Data Prep API to programmatically create mapping sets and functions, and transform your data between source and destination schemas.\n- Related documentation:\n  - [Data Prep documentation](https://experienceleague.adobe.com/docs/experience-platform/data-prep/home.html)",
+      "requestCount": 11,
+      "file": "data-prep.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/data-prep/"
+    },
+    {
+      "id": "aep-dataset-service",
+      "slug": "dataset-service",
+      "name": "Dataset Service API",
+      "description": "Use the several endpoints provided by The Dataset Service API to manage data usage labels for existing datasets within the Data Lake. Data usage labels are part of Adobe Experience Platform Data Governance, which allows you to manage customer data and ensure compliance with regulations, restrictions, and policies applicable to data use. Dataset Service is separate from Catalog Service, which manages other dataset metadata.\n- **Related documentation**:\n    - [Data Governance documentation](http://www.adobe.com/go/data-governance-overview-en)\n    - [Catalog Service documentation](http://www.adobe.com/go/data-catalog-service-overview-en)",
+      "requestCount": 3,
+      "file": "dataset-service.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/dataset-service/"
+    },
+    {
+      "id": "aep-destination-authoring",
+      "slug": "destination-authoring",
+      "name": "Destination Authoring API",
+      "description": "Adobe Experience Platform Destination SDK (also referred to as the *Destination Authoring API*) is a suite of configuration APIs that allow you to configure destination integration patterns for Experience Platform to deliver audience and profile data to your endpoint, based on data and authentication formats of your choice. \n- **Related documentation**:\n    - [Destination SDK overview](http://www.adobe.com/go/destination-sdk-overview-en)\n    - [Getting started](http://www.adobe.com/go/destination-sdk-getting-started-en)",
+      "requestCount": 29,
+      "file": "destination-authoring.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/destination-authoring/"
+    },
+    {
+      "id": "aep-destinations",
+      "slug": "destinations",
+      "name": "Flow Service API - Destinations",
+      "description": "Use the Adobe Experience Platform Flow Service API to connect and activate data to various destinations within and outside of Adobe Experience Platform. This API reference is centered on exporting data to batch destinations like Amazon S3, SFTP, Azure Blob.\n>**NOTE**: Refer to [Flow Service API - Sources](https://developer.adobe.com/experience-platform-apis/references/flow-service/) if you are looking for API documentation to perform operations on *sources* in Experience Platform.\n- **Related documentation**:\n    - [Destinations overview](http://www.adobe.com/go/destinations-overview-en)\n    - [Activate data to file-based destinations - API tutorial](https://experienceleague.adobe.com/docs/experience-platform/destinations/api/activate-segments-file-based-destinations.html)\n    - [Activate data to streaming destinations - API tutorial](https://experienceleague.adobe.com/docs/experience-platform/destinations/api/streaming-destinations.html)\n    - [Update destination dataflows - API tutorial](https://experienceleague.adobe.com/docs/experience-platform/destinations/api/update-destination-dataflows.html)\n    - [Export datasets - API tutorial](https://experienceleague.adobe.com/docs/expe…",
+      "requestCount": 20,
+      "file": "destinations.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/destinations/"
+    },
+    {
+      "id": "aep-flow-service",
+      "slug": "flow-service",
+      "name": "Flow Service API - Sources",
+      "description": "Adobe Experience Platform allows data to be ingested from external sources while providing you with the ability to structure, label, and enhance incoming data using Platform services. You can ingest data from a variety of sources such as Adobe applications, cloud-based storages, databases, and many others. The service provides a RESTful API from which all supported sources are connectable.\n>**NOTE**: Refer to [Flow Service API - Destinations](https://developer.adobe.com/experience-platform-apis/references/destinations/) if you are looking for API documentation to perform operations on *destinations* in Experience Platform.\n- **Related documentation**:\n  - [Sources documentation](https://www.adobe.com/go/sources-overview-en)",
+      "requestCount": 45,
+      "file": "flow-service.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/flow-service/"
+    },
+    {
+      "id": "aep-identity-service",
+      "slug": "identity-service",
+      "name": "Identity Service API",
+      "description": "Delivering relevant digital experiences requires having a complete\nunderstanding of your customer. This is made more difficult when your\ncustomer data is fragmented across disparate systems, causing each\nindividual customer to appear to have multiple \"identities\". Adobe\nExperience Platform Identity Service provides a RESTful API to help you to\ngain a better view of your customers and their behavior. By bridging\nidentities across devices and systems, you are better able to deliver\nimpactful, personal digital experiences in real-time. ",
+      "requestCount": 8,
+      "file": "identity-service.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/identity-service/"
+    },
+    {
+      "id": "aep-mtls-service",
+      "slug": "mtls-service",
+      "name": "MTLS Service API",
+      "description": "Use the MTLS Service API to securely retrieve public certificates for your Adobe applications.\n- **Related documentation**:\n  - [MTLS Service API overview](https://experienceleague.adobe.com/en/docs/experience-platform/data-governance/mtls-api/overview)\n  - [Public certificate endpoint](https://experienceleague.adobe.com/en/docs/experience-platform/data-governance/mtls-api/public-certificate-endpoint)",
+      "requestCount": 1,
+      "file": "mtls-service.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/mtls-service/"
+    },
+    {
+      "id": "aep-observability-insights",
+      "slug": "observability-insights",
+      "name": "Observability Insights API",
+      "description": "Use the Observability Insights API to programmatically retrieve and monitor metric data for various Adobe Experience Platform features.\n* **Related documentation**:\n  * [Observability Insights documentation](http://www.adobe.com/go/observability-overview-en)",
+      "requestCount": 2,
+      "file": "observability-insights.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/observability-insights/"
+    },
+    {
+      "id": "aep-policy-service",
+      "slug": "policy-service",
+      "name": "Policy Service API",
+      "description": "Adobe Experience Platform Data Governance simplifies and streamlines the process of categorizing data and creating data usage policies. Once data labels have been applied and data usage policies are in place, marketing actions can be evaluated to ensure the correct use of data.",
+      "requestCount": 26,
+      "file": "policy-service.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/policy-service/"
+    },
+    {
+      "id": "aep-privacy-service",
+      "slug": "privacy-service",
+      "name": "Privacy Service API",
+      "description": "Adobe Experience Platform Privacy Service provides a common, centralized facilitation of access/delete requests and opt-out-of-sale requests for private data on Adobe Experience Cloud applications. The service includes a UI for selecting and creating requests, a business layer that processes incoming and outgoing traffic, a data store for audit and logging information, and temporary storage for data retrieval while requests are pending or waiting to be viewed.\nUse the Privacy Service API to create or manage privacy jobs to access or delete user information, manage opt-out requests, and more. - **Related documentation**:\n  - [Privacy Service documentation](http://www.adobe.com/go/privacy-overview-en)",
+      "requestCount": 5,
+      "file": "privacy-service.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/privacy-service/"
+    },
+    {
+      "id": "aep-query-service",
+      "slug": "query-service",
+      "name": "Query Service API",
+      "description": "Use the Adobe Experience Platform Query Service API to query Platform data with standard SQL. With this serverless tool, you can join any datasets in the [Experience Platform Data Lake](https://experienceleague.adobe.com/docs/experience-platform/landing/license/data-management-best-practices.html#understanding-adobe-experience-platform-data-storage) and capture the query results as a new dataset for use in reporting, Data Science Workspace, or for ingestion into Real-time Customer Profile.",
+      "requestCount": 28,
+      "file": "query-service.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/query-service/"
+    },
+    {
+      "id": "aep-reactor",
+      "slug": "reactor",
+      "name": "Reactor API",
+      "description": "Use the Reactor API to programmatically manage resources and develop tag extensions in Adobe Experience Platform.\n**Related documentation**:\n  * [Tags overview and UI documentation](https://adobe.com/go/launch_help_en)\n  * [Reactor API guides](https://adobe.com/go/reactor-api-overview)",
+      "requestCount": 137,
+      "file": "reactor.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/reactor/"
+    },
+    {
+      "id": "aep-rtcdp-collaboration",
+      "slug": "rtcdp-collaboration",
+      "name": "Real-Time CDP Collaboration API",
+      "description": "Use the Real-Time CDP Collaboration API to integrate external applications with Real-Time CDP Collaboration.",
+      "requestCount": 15,
+      "file": "rtcdp-collaboration.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/rtcdp-collaboration/"
+    },
+    {
+      "id": "aep-profile",
+      "slug": "profile",
+      "name": "Real-time Customer Profile API",
+      "description": "Use Real-time Customer Profile to drive coordinated, consistent and relevant experiences for your customers no matter where or when they interact with your brand. Profile provides a holistic view of each individual customer that combines data from multiple channels, including online, offline, CRM, and third-party data.\n- **Related documentation**:\n  - [Real-time Customer Profile documentation](http://www.adobe.com/go/profile-overview-en)\n  - [Profile API developer guide](http://www.adobe.com/go/profile-developer-guide-en)",
+      "requestCount": 21,
+      "file": "profile.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/profile/"
+    },
+    {
+      "id": "aep-sandbox",
+      "slug": "sandbox",
+      "name": "Sandbox API",
+      "description": "Adobe Experience Platform provides virtual sandbox environments which provide isolation and access control for Platform integrations. Use sandboxes for application lifecycle management, project management, and to build customized development ecosystems. Use sandbox tooling to seamlessly export and import sandbox configurations between sandboxes through the use of packages.\n- **Related documentation**:\n    - [Sandbox documentation](https://adobe.com/go/sandbox-overview-en)\n    - [Sandbox tooling documentation](http://adobe.com/go/sandbox-tooling-en)",
+      "requestCount": 29,
+      "file": "sandbox.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/sandbox/"
+    },
+    {
+      "id": "aep-schema-registry",
+      "slug": "schema-registry",
+      "name": "Schema Registry API",
+      "description": "Use the Schema Registry API to access the Schema Library within Adobe Experience Platform. The registry provides a user interface and RESTful API from which all available library resources are accessible.  Programmatically manage all schemas and related Experience Data Model (XDM) resources available to you within Platform. This includes those defined by Adobe, Experience Platform partners, and vendors whose applications you use.\n* **Related documentation**:\n  * [XDM documentation](http://www.adobe.com/go/xdm-home-en)",
+      "requestCount": 44,
+      "file": "schema-registry.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/schema-registry/"
+    },
+    {
+      "id": "aep-segmentation",
+      "slug": "segmentation",
+      "name": "Segmentation Service API",
+      "description": "Adobe Experience Platform Segmentation Service provides a user interface and RESTful API that allows you to create audiences through segment definitions or other sources from your Real-Time Customer Profile data. These audiences are centrally configured and maintained on Platform, and are readily accessible by any Adobe solution. Use the Segmentation Service API to programmatically integrate the service's various functionalities into your experience application, providing RESTful endpoints for managing audiences, segment definitions, segment jobs, exports, schedules, and more.\n- **Related documentation**:\n    - [Segmentation Service documentation](https://www.adobe.com/go/segmentation-overview-en)",
+      "requestCount": 39,
+      "file": "segmentation.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/segmentation/"
+    },
+    {
+      "id": "aep-sensei-machine-learning",
+      "slug": "sensei-machine-learning",
+      "name": "Sensei Machine Learning API",
+      "description": "Sensei Machine Learning API provides a mechanism for data scientists to organize and manage ML services from algorithm onboarding through experimentation and to service deployment.",
+      "requestCount": 41,
+      "file": "sensei-machine-learning.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/sensei-machine-learning/"
+    },
+    {
+      "id": "aep-streaming-ingestion",
+      "slug": "streaming-ingestion",
+      "name": "Streaming Ingestion API",
+      "description": "Streaming ingestion allows you to send data from client and server-side devices to \nExperience Platform in real time. Platform supports the use of data inlets to stream \nincoming experience data, which is persisted in streaming-enabled datasets within the \ndata lake. Data inlets can be configured to automatically authenticate the data they \ncollect, ensuring that the data is coming from a trusted source.",
+      "requestCount": 2,
+      "file": "streaming-ingestion.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/streaming-ingestion/"
+    },
+    {
+      "id": "aep-unified-tags",
+      "slug": "unified-tags",
+      "name": "Unified Tags API",
+      "description": "Use the Unified Tags API to create folders, tags, and tag categories, which let you better organize your business objects. ",
+      "requestCount": 17,
+      "file": "unified-tags.json",
+      "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/unified-tags/"
+    }
+  ]
+}

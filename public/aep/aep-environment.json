@@ -1,0 +1,77 @@
+{
+  "ferry": "environment",
+  "version": 1,
+  "environment": {
+    "name": "AEP",
+    "variables": [
+      {
+        "key": "PLATFORM_GATEWAY",
+        "value": "https://platform.adobe.io",
+        "enabled": true,
+        "description": "Experience Platform gateway"
+      },
+      {
+        "key": "IMS_HOST",
+        "value": "https://ims-na1.adobelogin.com",
+        "enabled": true,
+        "description": "Adobe IMS host for access tokens"
+      },
+      {
+        "key": "CLIENT_ID",
+        "value": "",
+        "enabled": true,
+        "description": "Adobe Developer Console → project → OAuth Server-to-Server → Client ID (also the x-api-key)"
+      },
+      {
+        "key": "CLIENT_SECRET",
+        "value": "",
+        "enabled": true,
+        "secret": true,
+        "description": "OAuth Server-to-Server client secret"
+      },
+      {
+        "key": "IMS_ORG",
+        "value": "",
+        "enabled": true,
+        "description": "Organization ID, e.g. ABC123@AdobeOrg (x-gw-ims-org-id)"
+      },
+      {
+        "key": "SANDBOX_NAME",
+        "value": "prod",
+        "enabled": true,
+        "description": "Sandbox name (x-sandbox-name), all lowercase"
+      },
+      {
+        "key": "SCOPES",
+        "value": "openid,AdobeID,read_organizations,additional_info.projectedProductContext,session",
+        "enabled": true,
+        "description": "Comma-separated scopes from the Developer Console credential"
+      },
+      {
+        "key": "ACCESS_TOKEN",
+        "value": "",
+        "enabled": true,
+        "secret": true,
+        "description": "Filled automatically; or paste a token and turn off auto-fetch"
+      },
+      {
+        "key": "REACTOR_GATEWAY",
+        "value": "https://reactor.adobe.io",
+        "enabled": true,
+        "description": "Tags (Reactor) API host"
+      },
+      {
+        "key": "DCS_GATEWAY",
+        "value": "https://dcs.adobedc.net",
+        "enabled": true,
+        "description": "Streaming ingestion (Data Collection) host"
+      },
+      {
+        "key": "EXPERIENCE_GATEWAY",
+        "value": "https://experience.adobe.io",
+        "enabled": true,
+        "description": "Unified Tags API host"
+      }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+node_modules
+.next
+public/aep
+scripts/.aep-specs
+test-results
+playwright-report
+package-lock.json
+src/components/ui

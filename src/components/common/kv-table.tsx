@@ -1,0 +1,298 @@
+"use client";
+
+import * as React from "react";
+import { Eye, EyeOff, KeyRound, ListChecks, Trash2, TextCursorInput } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { VarInput } from "./var-input";
+import { newId } from "@/lib/id";
+import type { KeyValue, Variable } from "@/lib/types";
+import type { VarMap } from "@/lib/variables";
+import { cn } from "@/lib/utils";
+
+type Row = KeyValue & Partial<Pick<Variable, "secret">>;
+
+export interface KeyValueTableProps<T extends Row> {
+  rows: T[];
+  onChange?: (rows: T[]) => void;
+  vars: VarMap;
+  keyPlaceholder?: string;
+  valuePlaceholder?: string;
+  /** Show a secret toggle per row (environment / collection variables). */
+  secrets?: boolean;
+  /** Show the description column. */
+  descriptions?: boolean;
+  readOnly?: boolean;
+  /** Fixed keys (path variables): keys are not editable and rows cannot be added/removed. */
+  fixedKeys?: boolean;
+  keySuggestions?: string[];
+  /** Allow toggling a "key: value" text editor. */
+  bulkEdit?: boolean;
+  emptyHint?: React.ReactNode;
+  makeRow?: () => T;
+}
+
+function defaultRow(): Row {
+  return { id: newId(), key: "", value: "", enabled: true };
+}
+
+function toBulk(rows: Row[]): string {
+  return rows.map((r) => `${r.enabled ? "" : "// "}${r.key}: ${r.value}`).join("\n");
+}
+
+function fromBulk<T extends Row>(text: string, previous: T[], make: () => T): T[] {
+  return text
+    .split(/\r?\n/)
+    .filter((l) => l.trim())
+    .map((line) => {
+      const disabled = line.trimStart().startsWith("//");
+      const l = disabled ? line.trimStart().slice(2).trimStart() : line;
+      const idx = l.indexOf(":");
+      const key = (idx < 0 ? l : l.slice(0, idx)).trim();
+      const value = idx < 0 ? "" : l.slice(idx + 1).trim();
+      const prev = previous.find((p) => p.key === key);
+      return { ...(prev ?? make()), key, value, enabled: !disabled };
+    });
+}
+
+export function KeyValueTable<T extends Row>({
+  rows,
+  onChange,
+  vars,
+  keyPlaceholder = "Key",
+  valuePlaceholder = "Value",
+  secrets,
+  descriptions,
+  readOnly,
+  fixedKeys,
+  keySuggestions,
+  bulkEdit = true,
+  emptyHint,
+  makeRow,
+}: KeyValueTableProps<T>) {
+  const [bulk, setBulk] = React.useState(false);
+  const [bulkText, setBulkText] = React.useState("");
+  const [revealed, setRevealed] = React.useState<Record<string, boolean>>({});
+  const listId = React.useId();
+  const make = React.useCallback(() => (makeRow ? makeRow() : (defaultRow() as T)), [makeRow]);
+  // The trailing "ghost" row becomes a real row on first input; its key carries over so focus is kept.
+  const [ghost, setGhost] = React.useState<T>(make);
+
+  const editable = !readOnly && !!onChange;
+  const update = (id: string, patch: Partial<T>) => onChange?.(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const remove = (id: string) => onChange?.(rows.filter((r) => r.id !== id));
+  const addFromGhost = (patch: Partial<T>) => {
+    onChange?.([...rows, { ...ghost, ...patch }]);
+    setGhost(make());
+  };
+
+  const allEnabled = rows.length > 0 && rows.every((r) => r.enabled);
+  const display = editable && !fixedKeys ? [...rows, ghost] : rows;
+
+  if (bulk && editable && !fixedKeys) {
+    return (
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span>
+            One per line as <code className="font-mono">key: value</code>. Prefix with <code className="font-mono">{"//"}</code> to disable.
+          </span>
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => {
+              onChange?.(fromBulk(bulkText, rows, make));
+              setBulk(false);
+            }}
+          >
+            <ListChecks /> Key-value edit
+          </Button>
+        </div>
+        <Textarea value={bulkText} onChange={(e) => setBulkText(e.target.value)} className="min-h-40 font-mono text-xs" spellCheck={false} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {keySuggestions && (
+        <datalist id={listId}>
+          {keySuggestions.map((k) => (
+            <option key={k} value={k} />
+          ))}
+        </datalist>
+      )}
+      <div className="overflow-hidden rounded-md border">
+        <table className="w-full table-fixed border-collapse text-[13px]">
+          <colgroup>
+            <col className="w-8" />
+            <col className={descriptions ? "w-[30%]" : "w-[38%]"} />
+            <col />
+            {descriptions && <col className="w-[26%]" />}
+            <col className={secrets ? "w-16" : "w-9"} />
+          </colgroup>
+          <thead className="bg-muted/50 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <tr className="border-b">
+              <th className="px-2 py-1.5 text-left">
+                {editable && rows.length > 0 && (
+                  <Checkbox checked={allEnabled} aria-label="Toggle all" onCheckedChange={(v) => onChange?.(rows.map((r) => ({ ...r, enabled: !!v })))} />
+                )}
+              </th>
+              <th className="px-2 py-1.5 text-left font-medium">{keyPlaceholder}</th>
+              <th className="px-2 py-1.5 text-left font-medium">{valuePlaceholder}</th>
+              {descriptions && <th className="px-2 py-1.5 text-left font-medium">Description</th>}
+              <th className="px-1 py-1 text-right">
+                {editable && bulkEdit && !fixedKeys && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label="Bulk edit"
+                        onClick={() => {
+                          setBulkText(toBulk(rows));
+                          setBulk(true);
+                        }}
+                      >
+                        <TextCursorInput />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Bulk edit</TooltipContent>
+                  </Tooltip>
+                )}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {display.length === 0 && (
+              <tr>
+                <td colSpan={descriptions ? 5 : 4} className="px-3 py-4 text-center text-xs text-muted-foreground">
+                  {emptyHint ?? "Nothing here."}
+                </td>
+              </tr>
+            )}
+            {display.map((row) => {
+              const isGhost = row === ghost;
+              const isSecret = !!row.secret;
+              const set = (patch: Partial<T>) => (isGhost ? addFromGhost(patch) : update(row.id, patch));
+              return (
+                <tr key={row.id} className={cn("group border-b last:border-b-0", !row.enabled && !isGhost && "text-muted-foreground")}>
+                  <td className="px-2 align-middle">
+                    {!isGhost && (
+                      <Checkbox
+                        checked={row.enabled}
+                        disabled={!editable}
+                        aria-label="Enabled"
+                        onCheckedChange={(v) => update(row.id, { enabled: !!v } as Partial<T>)}
+                      />
+                    )}
+                  </td>
+                  <td className="border-l p-0">
+                    {fixedKeys || !editable ? (
+                      <div className="truncate px-2.5 py-1.5 font-mono text-[12.5px]" title={row.key}>
+                        {row.key}
+                      </div>
+                    ) : (
+                      <VarInput
+                        bare
+                        size="md"
+                        vars={vars}
+                        value={row.key}
+                        placeholder={isGhost ? `Add ${keyPlaceholder.toLowerCase()}` : keyPlaceholder}
+                        onValueChange={(v) => set({ key: v } as Partial<T>)}
+                        list={keySuggestions ? listId : undefined}
+                        aria-label={keyPlaceholder}
+                      />
+                    )}
+                  </td>
+                  <td className="border-l p-0">
+                    {!editable ? (
+                      <div className="truncate px-2.5 py-1.5 font-mono text-[12.5px]" title={isSecret ? undefined : row.value}>
+                        {isSecret ? "••••••••" : row.value}
+                      </div>
+                    ) : (
+                      <VarInput
+                        bare
+                        size="md"
+                        vars={vars}
+                        value={row.value}
+                        masked={isSecret && !revealed[row.id]}
+                        placeholder={isGhost ? "" : valuePlaceholder}
+                        onValueChange={(v) => set({ value: v } as Partial<T>)}
+                        aria-label={valuePlaceholder}
+                      />
+                    )}
+                  </td>
+                  {descriptions && (
+                    <td className="border-l p-0">
+                      {editable ? (
+                        <input
+                          className="h-8 w-full bg-transparent px-2.5 text-xs text-muted-foreground outline-none focus:bg-muted/40"
+                          value={row.description ?? ""}
+                          placeholder={isGhost ? "" : "Description"}
+                          onChange={(e) => set({ description: e.target.value } as Partial<T>)}
+                        />
+                      ) : (
+                        <div className="truncate px-2.5 py-1.5 text-xs text-muted-foreground" title={row.description}>
+                          {row.description}
+                        </div>
+                      )}
+                    </td>
+                  )}
+                  <td className="border-l px-1 text-right">
+                    {!isGhost && (
+                      <div className="flex items-center justify-end gap-0.5">
+                        {secrets && editable && (
+                          <>
+                            {isSecret && (
+                              <Button
+                                size="icon-xs"
+                                variant="ghost"
+                                aria-label={revealed[row.id] ? "Hide value" : "Show value"}
+                                onClick={() => setRevealed((r) => ({ ...r, [row.id]: !r[row.id] }))}
+                              >
+                                {revealed[row.id] ? <EyeOff /> : <Eye />}
+                              </Button>
+                            )}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  size="icon-xs"
+                                  variant="ghost"
+                                  aria-label="Toggle secret"
+                                  className={cn(
+                                    isSecret ? "text-primary" : "text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                                  )}
+                                  onClick={() => update(row.id, { secret: !isSecret } as Partial<T>)}
+                                >
+                                  <KeyRound />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{isSecret ? "Secret (masked)" : "Mark as secret"}</TooltipContent>
+                            </Tooltip>
+                          </>
+                        )}
+                        {editable && !fixedKeys && (
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label="Delete row"
+                            className="text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                            onClick={() => remove(row.id)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
