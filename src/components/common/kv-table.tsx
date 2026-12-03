@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { VarInput } from "./var-input";
+import { ResolvedValue, VarInput } from "./var-input";
 import { newId } from "@/lib/id";
 import type { KeyValue, Variable } from "@/lib/types";
 import type { VarMap } from "@/lib/variables";
@@ -130,7 +130,7 @@ export function KeyValueTable<T extends Row>({
             <col className={descriptions ? "w-[30%]" : "w-[38%]"} />
             <col />
             {descriptions && <col className="w-[26%]" />}
-            <col className={secrets ? "w-16" : "w-9"} />
+            <col className={secrets ? "w-[84px]" : "w-9"} />
           </colgroup>
           <thead className="bg-muted/50 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             <tr className="border-b">
@@ -208,9 +208,7 @@ export function KeyValueTable<T extends Row>({
                   </td>
                   <td className="border-l p-0">
                     {!editable ? (
-                      <div className="truncate px-2.5 py-1.5 font-mono text-[12.5px]" title={isSecret ? undefined : row.value}>
-                        {isSecret ? "••••••••" : row.value}
-                      </div>
+                      <div className="px-2.5 py-1.5 font-mono text-[12.5px]">{isSecret ? "••••••••" : <ResolvedValue value={row.value} vars={vars} />}</div>
                     ) : (
                       <VarInput
                         bare

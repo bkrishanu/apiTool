@@ -156,7 +156,7 @@ export function RunnerDialog({ collectionId, folderId, onClose }: { collectionId
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[340px_1fr]">
+        <div className="grid min-h-0 flex-1 gap-3 grid-cols-[minmax(0,1fr)] lg:grid-cols-[340px_minmax(0,1fr)]">
           {/* configuration */}
           <aside className="flex min-h-0 flex-col gap-3 overflow-auto rounded-md border p-3">
             <div className="flex items-center justify-between">

@@ -197,7 +197,7 @@ export function SchemaBrowserDialog({ open, onClose }: { open: boolean; onClose:
             <span className="break-words">{error}</span>
           </div>
         )}
-        <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-[320px_1fr]">
+        <div className="grid min-h-0 flex-1 gap-3 grid-cols-[minmax(0,1fr)] md:grid-cols-[320px_minmax(0,1fr)]">
           <aside className="flex min-h-0 flex-col rounded-md border">
             <div className="flex items-center gap-1 border-b p-2">
               <div className="inline-flex rounded-md border p-0.5 text-xs">

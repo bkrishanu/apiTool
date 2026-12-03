@@ -26,7 +26,7 @@ const LABELS: Record<AuthType, string> = {
 
 function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="grid gap-1.5 sm:grid-cols-[180px_1fr] sm:items-center sm:gap-4">
+    <div className="grid gap-1.5 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-center sm:gap-4">
       <Label className="text-xs text-muted-foreground">{label}</Label>
       <div className="min-w-0">
         {children}

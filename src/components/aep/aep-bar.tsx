@@ -84,7 +84,7 @@ export function TokenIndicator() {
         <div className="flex items-center gap-2 font-medium">
           <KeyRound className="size-4 text-primary" /> Access token · {env.name}
         </div>
-        <dl className="mt-3 grid grid-cols-[96px_1fr] gap-x-3 gap-y-1.5 text-xs">
+        <dl className="mt-3 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
           <dt className="text-muted-foreground">Client ID</dt>
           <dd className="truncate font-mono">
             {clientId ? `${clientId.slice(0, 6)}…${clientId.slice(-4)}` : <span className="text-destructive">not set</span>}

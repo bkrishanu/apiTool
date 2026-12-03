@@ -182,7 +182,7 @@ export function QueryServiceDialog({ open, onClose }: { open: boolean; onClose: 
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_280px]">
+        <div className="grid min-h-0 flex-1 gap-3 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="flex min-h-0 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-md border p-0.5 text-xs" role="radiogroup" aria-label="Query mode">

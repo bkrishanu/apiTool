@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { DYNAMIC_VARIABLES, findVariables, isDynamic, maskValue, type VarMap } from "@/lib/variables";
+import { Floating, type FloatingAnchor } from "./floating";
+import { DYNAMIC_VARIABLES, findVariables, interpolate, isDynamic, maskValue, type VarMap } from "@/lib/variables";
 
 type BaseProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "size">;
 
@@ -38,8 +39,23 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
 ) {
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const overlayRef = React.useRef<HTMLDivElement>(null);
-  const [hover, setHover] = React.useState<{ name: string; left: number } | null>(null);
-  const [suggest, setSuggest] = React.useState<{ query: string; start: number; index: number } | null>(null);
+  const [hover, setHover] = React.useState<{ name: string; anchor: FloatingAnchor } | null>(null);
+  const [suggest, setSuggest] = React.useState<{ query: string; start: number; index: number; anchor: FloatingAnchor } | null>(null);
+
+  // floating layers are positioned once; close them when anything scrolls or resizes
+  React.useEffect(() => {
+    if (!hover && !suggest) return;
+    const close = () => {
+      setHover(null);
+      setSuggest(null);
+    };
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [hover, suggest]);
 
   const setRefs = (el: HTMLInputElement | null) => {
     inputRef.current = el;
@@ -64,7 +80,9 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
   const updateSuggest = (el: HTMLInputElement) => {
     const caret = el.selectionStart ?? el.value.length;
     const m = el.value.slice(0, caret).match(/\{\{([^{}\s]*)$/);
-    setSuggest(m ? { query: m[1], start: caret - m[1].length, index: 0 } : null);
+    if (!m) return setSuggest(null);
+    const rect = el.getBoundingClientRect();
+    setSuggest({ query: m[1], start: caret - m[1].length, index: 0, anchor: { left: rect.left, top: rect.top, bottom: rect.bottom } });
   };
 
   const applySuggestion = (name: string) => {
@@ -95,7 +113,9 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
       const start = measure(value.slice(0, m.start), font);
       const end = measure(value.slice(0, m.end), font);
       if (x >= start && x <= end) {
-        setHover({ name: m.name, left: Math.max(0, start - el.scrollLeft + padLeft) });
+        if (hover?.name !== m.name) {
+          setHover({ name: m.name, anchor: { left: rect.left + Math.max(0, start - el.scrollLeft + padLeft), top: rect.top, bottom: rect.bottom } });
+        }
         return;
       }
     }
@@ -212,10 +232,7 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
         {...rest}
       />
       {hover && (
-        <div
-          className="pointer-events-none absolute top-full z-50 mt-1 max-w-80 rounded-md border bg-popover px-2.5 py-1.5 text-xs shadow-md"
-          style={{ left: hover.left }}
-        >
+        <Floating anchor={hover.anchor} className="max-w-80 px-2.5 py-1.5 text-xs shadow-md">
           <div className="font-mono font-medium">{hover.name}</div>
           {isDynamic(hover.name) ? (
             <div className="text-muted-foreground">Dynamic value, generated on send</div>
@@ -229,10 +246,10 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
           ) : (
             <div className="text-destructive">Not defined in the active environment, collection or globals</div>
           )}
-        </div>
+        </Floating>
       )}
       {suggest && suggestions.length > 0 && (
-        <div className="absolute top-full left-0 z-50 mt-1 min-w-56 overflow-hidden rounded-md border bg-popover py-1 text-xs shadow-lg">
+        <Floating anchor={suggest.anchor} interactive className="max-h-64 min-w-56 overflow-auto py-1 text-xs">
           {suggestions.map((name, i) => {
             const v = vars.get(name);
             return (
@@ -250,8 +267,51 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
               </button>
             );
           })}
-        </div>
+        </Floating>
       )}
     </div>
   );
 });
+
+/**
+ * Read-only value with {{variables}} highlighted and the resolved value shown next to it.
+ * Secret variables are masked; unknown ones are flagged.
+ */
+export function ResolvedValue({ value, vars, className }: { value: string; vars: VarMap; className?: string }) {
+  const matches = findVariables(value);
+  if (!matches.length) {
+    return (
+      <span className={cn("block truncate", className)} title={value}>
+        {value}
+      </span>
+    );
+  }
+  const parts: React.ReactNode[] = [];
+  let last = 0;
+  matches.forEach((m, i) => {
+    if (m.start > last) parts.push(value.slice(last, m.start));
+    const state = isDynamic(m.name) ? "dynamic" : vars.has(m.name) ? "resolved" : "unresolved";
+    parts.push(
+      <span key={i} className="var-token" data-state={state}>
+        {value.slice(m.start, m.end)}
+      </span>,
+    );
+    last = m.end;
+  });
+  if (last < value.length) parts.push(value.slice(last));
+
+  const unresolved = matches.filter((m) => !isDynamic(m.name) && !vars.has(m.name)).map((m) => m.name);
+  const resolved = interpolate(value, vars, { secretReplacer: (n) => maskValue(vars.get(n)?.value ?? "x"), keepDynamic: true });
+  const title = unresolved.length ? `Not set: ${unresolved.join(", ")}` : resolved;
+  return (
+    <span className={cn("flex min-w-0 items-center gap-2", className)} title={title}>
+      <span className="shrink-0 whitespace-pre">{parts}</span>
+      <span className="shrink-0 text-muted-foreground">→</span>
+      {unresolved.length ? (
+        <span className="truncate text-destructive">not set</span>
+      ) : (
+        <span className="truncate text-foreground/80">{resolved || <em className="text-muted-foreground">empty</em>}</span>
+      )}
+    </span>
+  );
+}

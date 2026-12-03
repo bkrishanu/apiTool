@@ -52,8 +52,8 @@ export function CodeSnippetDialog({ tabId, onClose }: { tabId: string; onClose: 
           </DialogTitle>
           <DialogDescription>Generated from the request as it would be sent, including inherited headers and auth.</DialogDescription>
         </DialogHeader>
-        <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-[200px_1fr]">
-          <nav className="flex gap-1 overflow-x-auto md:flex-col" aria-label="Language">
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3 md:grid-cols-[200px_minmax(0,1fr)] md:grid-rows-1">
+          <nav className="flex items-start gap-1 overflow-x-auto md:flex-col md:items-stretch" aria-label="Language">
             {SNIPPET_LANGUAGES.map((l) => (
               <button
                 key={l.id}
