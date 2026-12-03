@@ -54,6 +54,7 @@ function DialogContent({
   showCloseButton = true,
   onPointerDownOutside,
   onInteractOutside,
+  onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -64,6 +65,14 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         // floating layers (variable autocomplete, tooltips) live in <body>; clicking them is not "outside"
+        // Focus the dialog itself rather than its first control, so no focus ring lands on a random
+        // button or tab. Fields with autoFocus are already focused and keep it.
+        onOpenAutoFocus={(e) => {
+          onOpenAutoFocus?.(e)
+          if (e.defaultPrevented) return
+          e.preventDefault()
+          ;(e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true })
+        }}
         onPointerDownOutside={(e) => {
           if (isInsideFloating(e.target)) e.preventDefault()
           onPointerDownOutside?.(e)

@@ -258,6 +258,9 @@ npm run aep:import -- --fresh # re-download every spec first
 npm test                          # 67 unit tests
 npx playwright install chromium   # once
 npm run test:e2e                  # 15 end-to-end tests (starts `next dev` on port 3211)
+
+# the same suite against a deployment (signs in first; the password is read from the environment only)
+FERRY_E2E_URL=https://your-app.vercel.app FERRY_E2E_PASSWORD=… npm run test:e2e:live
 ```
 
 The end-to-end tests mock `/api/proxy`, so they need neither network access nor Adobe credentials. They cover:

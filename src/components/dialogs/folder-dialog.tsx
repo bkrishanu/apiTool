@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ReadOnlyNotice } from "./read-only-notice";
 import { AuthEditor } from "@/components/request/auth-editor";
 import { useVarMap } from "@/hooks/use-vars";
 import { resolveEffectiveAuth } from "@/lib/prepare";
@@ -35,6 +36,7 @@ export function FolderDialog({ collectionId, folderId, onClose }: { collectionId
           <DialogTitle>Folder settings</DialogTitle>
           <DialogDescription>Requests in this folder inherit its authorization unless they set their own.</DialogDescription>
         </DialogHeader>
+        {ro && <ReadOnlyNotice collection={col} onForked={onClose} />}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="folder-name">Name</Label>
           <Input id="folder-name" value={folder.name} readOnly={ro} onChange={(e) => set({ name: e.target.value })} />

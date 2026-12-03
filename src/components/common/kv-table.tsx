@@ -216,7 +216,7 @@ export function KeyValueTable<T extends Row>({
                         vars={vars}
                         value={row.value}
                         masked={isSecret && !revealed[row.id]}
-                        placeholder={isGhost ? "" : valuePlaceholder}
+                        placeholder=""
                         onValueChange={(v) => set({ value: v } as Partial<T>)}
                         aria-label={valuePlaceholder}
                       />
@@ -226,9 +226,10 @@ export function KeyValueTable<T extends Row>({
                     <td className="border-l p-0">
                       {editable ? (
                         <input
+                          aria-label="Description"
                           className="h-8 w-full bg-transparent px-2.5 text-xs text-muted-foreground outline-none focus:bg-muted/40"
                           value={row.description ?? ""}
-                          placeholder={isGhost ? "" : "Description"}
+                          placeholder={isGhost ? "Description" : ""}
                           onChange={(e) => set({ description: e.target.value } as Partial<T>)}
                         />
                       ) : (

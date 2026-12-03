@@ -16,14 +16,23 @@ import { exportWorkspace } from "@/lib/importers";
 import { useWorkspace } from "@/store/workspace";
 import { dialogs } from "./dialog-host";
 
+/** Link a visible label to its control: give the control an id (selects name their trigger instead). */
+function withId(children: React.ReactNode, id: string): React.ReactNode {
+  if (!React.isValidElement(children) || children.type === Select) return children;
+  return React.cloneElement(children as React.ReactElement<{ id?: string }>, { id });
+}
+
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  const id = React.useId();
   return (
     <div className="flex items-center justify-between gap-6">
       <div className="min-w-0">
-        <Label className="text-sm">{label}</Label>
+        <Label htmlFor={id} className="text-sm">
+          {label}
+        </Label>
         {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="shrink-0">{withId(children, id)}</div>
     </div>
   );
 }
@@ -88,7 +97,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
             hint="The proxy avoids browser CORS limits and shows all response headers. Direct sends from your browser (only works for CORS-enabled APIs)."
           >
             <Select value={settings.sendMode} onValueChange={(v) => updateSettings({ sendMode: v as "proxy" | "direct" })}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-40" aria-label="Send requests via">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -113,7 +122,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
           <Separator />
           <Row label="Theme">
             <Select value={theme ?? "system"} onValueChange={setTheme}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-40" aria-label="Theme">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -125,7 +134,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
           </Row>
           <Row label="Response panel" hint="Below the request, or beside it on wide screens.">
             <Select value={settings.layout} onValueChange={(v) => updateSettings({ layout: v as "stacked" | "side-by-side" })}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-40" aria-label="Response panel">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

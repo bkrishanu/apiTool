@@ -105,11 +105,18 @@ function FormDataTable({ rows, onChange, vars }: { rows: FormField[]; onChange: 
                   {!isGhost && <Checkbox checked={row.enabled} onCheckedChange={(v) => set(row, { enabled: !!v })} aria-label="Enabled" />}
                 </td>
                 <td className="border-l p-0">
-                  <VarInput bare vars={vars} value={row.key} placeholder={isGhost ? "Add key" : "Key"} onValueChange={(v) => set(row, { key: v })} />
+                  <VarInput
+                    bare
+                    vars={vars}
+                    value={row.key}
+                    placeholder={isGhost ? "Add key" : "Key"}
+                    onValueChange={(v) => set(row, { key: v })}
+                    aria-label="Key"
+                  />
                 </td>
                 <td className="border-l p-0">
                   <Select value={row.kind} onValueChange={(v) => set(row, { kind: v as "text" | "file" })}>
-                    <SelectTrigger size="sm" className="h-8! w-full rounded-none border-0 bg-transparent! text-xs shadow-none">
+                    <SelectTrigger size="sm" aria-label="Field type" className="h-8! w-full rounded-none border-0 bg-transparent! text-xs shadow-none">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -132,7 +139,7 @@ function FormDataTable({ rows, onChange, vars }: { rows: FormField[]; onChange: 
                       </span>
                     </div>
                   ) : (
-                    <VarInput bare vars={vars} value={row.value} placeholder={isGhost ? "" : "Value"} onValueChange={(v) => set(row, { value: v })} />
+                    <VarInput bare vars={vars} value={row.value} placeholder="" onValueChange={(v) => set(row, { value: v })} aria-label="Value" />
                   )}
                 </td>
                 <td className="border-l px-1 text-right">
@@ -190,7 +197,7 @@ export function BodyEditor({ body, onChange, vars, method }: { body: RequestBody
         {body.mode === "raw" && (
           <div className="ml-auto flex items-center gap-2">
             <Select value={body.rawLanguage} onValueChange={(v) => onChange({ ...body, rawLanguage: v as RawLanguage })}>
-              <SelectTrigger size="sm" className="h-7! w-28 text-xs">
+              <SelectTrigger size="sm" aria-label="Body language" className="h-7! w-28 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

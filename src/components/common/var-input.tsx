@@ -123,15 +123,23 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
   };
 
   const sizeCls = SIZE[size];
+  // read-only fields look read-only: muted, no focus ring
+  const readOnlyCls = "read-only:cursor-default read-only:focus-visible:ring-0 read-only:focus-visible:border-input";
   const frame = bare
     ? "rounded-none border-0 bg-transparent focus-visible:bg-muted/40"
-    : "rounded-md border border-input bg-background dark:bg-input/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
+    : cn(
+        "rounded-md border border-input bg-background dark:bg-input/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40",
+        "read-only:bg-muted/50",
+        readOnlyCls,
+      );
   // The highlighted variant paints its text in an overlay *behind* a transparent input, so the
   // background must sit on the wrapper — an opaque input background would hide the text.
   const overlayFrame = bare
     ? "rounded-none border-0"
-    : "rounded-md border border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
-  const wrapperBg = bare ? "has-[input:focus-visible]:bg-muted/40" : "rounded-md bg-background dark:bg-input/30";
+    : cn("rounded-md border border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40", readOnlyCls);
+  const wrapperBg = bare
+    ? "has-[input:focus-visible:not(:read-only)]:bg-muted/40"
+    : "rounded-md bg-background has-[input:read-only]:bg-muted/50 dark:bg-input/30";
 
   if (masked) {
     return (
@@ -151,6 +159,10 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
   }
 
   const entry = hover ? vars.get(hover.name) : undefined;
+  // Only fields that contain {{variables}} use the highlight overlay (transparent input text over
+  // coloured spans). Plain values render as an ordinary input. Same element either way, so focus
+  // and the caret are never lost when typing "{{".
+  const highlight = matches.length > 0;
 
   return (
     <div className={cn("relative min-w-0", wrapperBg, className)}>
@@ -161,6 +173,7 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
           "pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre font-mono",
           sizeCls,
           bare ? "border-0" : "border border-transparent",
+          !highlight && "invisible",
         )}
       >
         <span>
@@ -230,7 +243,8 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
           onKeyDown?.(e);
         }}
         className={cn(
-          "relative w-full min-w-0 bg-transparent font-mono text-transparent caret-foreground outline-none transition-colors placeholder:text-muted-foreground/70 selection:bg-primary/25 selection:text-foreground",
+          "relative w-full min-w-0 cursor-text bg-transparent font-mono caret-foreground outline-none transition-colors placeholder:text-muted-foreground/70",
+          highlight ? "text-transparent selection:bg-primary/25 selection:text-foreground" : "text-foreground",
           sizeCls,
           overlayFrame,
           bare && "bg-transparent",

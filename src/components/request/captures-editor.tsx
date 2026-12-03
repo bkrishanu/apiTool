@@ -47,13 +47,14 @@ export function CapturesEditor({ captures, onChange }: { captures: Capture[]; on
                     <input
                       className="h-8 w-full bg-transparent px-2.5 font-mono text-[12.5px] outline-none focus:bg-muted/40"
                       placeholder="ACCESS_TOKEN"
+                      aria-label="Variable name"
                       value={c.variable}
                       onChange={(e) => update(c.id, { variable: e.target.value.replace(/[{}\s]/g, "") })}
                     />
                   </td>
                   <td className="border-l p-0">
                     <Select value={c.source} onValueChange={(v) => update(c.id, { source: v as CaptureSource })}>
-                      <SelectTrigger size="sm" className="h-8! w-full rounded-none border-0 bg-transparent! text-xs shadow-none">
+                      <SelectTrigger size="sm" aria-label="Capture from" className="h-8! w-full rounded-none border-0 bg-transparent! text-xs shadow-none">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -67,6 +68,7 @@ export function CapturesEditor({ captures, onChange }: { captures: Capture[]; on
                     <input
                       className="h-8 w-full bg-transparent px-2.5 font-mono text-[12.5px] outline-none focus:bg-muted/40 disabled:opacity-50"
                       placeholder={c.source === "header" ? "Location" : "access_token"}
+                      aria-label="Path or header"
                       value={c.path}
                       disabled={c.source === "status"}
                       onChange={(e) => update(c.id, { path: e.target.value })}
@@ -74,7 +76,7 @@ export function CapturesEditor({ captures, onChange }: { captures: Capture[]; on
                   </td>
                   <td className="border-l p-0">
                     <Select value={c.scope} onValueChange={(v) => update(c.id, { scope: v as VariableScope })}>
-                      <SelectTrigger size="sm" className="h-8! w-full rounded-none border-0 bg-transparent! text-xs shadow-none">
+                      <SelectTrigger size="sm" aria-label="Save to" className="h-8! w-full rounded-none border-0 bg-transparent! text-xs shadow-none">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

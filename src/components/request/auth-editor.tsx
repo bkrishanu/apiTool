@@ -24,12 +24,21 @@ const LABELS: Record<AuthType, string> = {
   "adobe-ims": "Adobe IMS (OAuth Server-to-Server)",
 };
 
+/** Link a visible label to its control: give the control an id (selects name their trigger instead). */
+function withId(children: React.ReactNode, id: string): React.ReactNode {
+  if (!React.isValidElement(children) || children.type === Select) return children;
+  return React.cloneElement(children as React.ReactElement<{ id?: string }>, { id });
+}
+
 function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+  const id = React.useId();
   return (
     <div className="grid gap-1.5 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-center sm:gap-4">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+      <Label htmlFor={id} className="text-xs text-muted-foreground">
+        {label}
+      </Label>
       <div className="min-w-0">
-        {children}
+        {withId(children, id)}
         {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
       </div>
     </div>
@@ -222,7 +231,7 @@ export function AuthEditor({
               onValueChange={(v) => onChange({ ...auth, apikey: { ...auth.apikey!, addTo: v as "header" | "query" } })}
               disabled={readOnly}
             >
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-40" aria-label="Add API key to">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -242,7 +251,7 @@ export function AuthEditor({
           <Field label="Scope">{vi(o2.scope, (v) => setO2({ scope: v }))}</Field>
           <Field label="Client authentication">
             <Select value={o2.clientAuthentication} onValueChange={(v) => setO2({ clientAuthentication: v as "body" | "basic" })} disabled={readOnly}>
-              <SelectTrigger className="w-64">
+              <SelectTrigger className="w-64" aria-label="Client authentication">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

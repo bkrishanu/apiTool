@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { KeyValueTable } from "@/components/common/kv-table";
+import { ReadOnlyNotice } from "./read-only-notice";
 import { AuthEditor } from "@/components/request/auth-editor";
 import { useVarMap } from "@/hooks/use-vars";
 import { COMMON_HEADERS } from "@/lib/header-names";
@@ -26,7 +27,7 @@ export function CollectionDialog({ id, onClose }: { id: string; onClose: () => v
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] grid-rows-[auto_1fr_auto] sm:max-w-4xl">
+      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {col.name}
@@ -38,7 +39,8 @@ export function CollectionDialog({ id, onClose }: { id: string; onClose: () => v
           </DialogTitle>
           <DialogDescription>Settings here apply to every request in the collection unless a folder or request overrides them.</DialogDescription>
         </DialogHeader>
-        <Tabs defaultValue="auth" className="min-h-0 gap-3 overflow-hidden">
+        {ro && <ReadOnlyNotice collection={col} onForked={onClose} />}
+        <Tabs defaultValue="auth" className="min-h-0 flex-1 gap-3 overflow-hidden">
           <TabsList variant="line" className="gap-3">
             <TabsTrigger value="overview" className="flex-none text-xs">
               Overview
