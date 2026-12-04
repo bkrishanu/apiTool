@@ -417,6 +417,8 @@ export const useWorkspace = create<WorkspaceState>()(
     }),
     {
       name: "ferry-workspace",
+      // the loader picks the storage key (per user in accounts mode) and then calls rehydrate()
+      skipHydration: true,
       version: 1,
       storage: createJSONStorage(() => createDebouncedIdbStorage()),
       partialize: (s) => ({

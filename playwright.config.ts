@@ -18,5 +18,14 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    // personal-accounts mode with a local file store; each test signs up its own user
+    env: {
+      FERRY_LOCAL_DB: "file",
+      FERRY_DATA_DIR: ".ferry-data/e2e",
+      FERRY_SIGNUP_RATE_LIMIT: "1000",
+      FERRY_LOGIN_RATE_LIMIT: "1000",
+      FERRY_INVITE_CODE: "e2e-invite",
+      FERRY_ENCRYPTION_KEY: "e2e-test-key",
+    },
   },
 });

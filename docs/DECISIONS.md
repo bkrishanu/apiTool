@@ -187,3 +187,69 @@ The user picked: **AEP helpers**, **code snippets + OpenAPI import**, **collecti
 - **Data files:** CSV (RFC 4180: quotes, escaped quotes, CRLF, embedded newlines, BOM) or a JSON array of objects. Each row is one iteration; its columns become the highest-precedence variables.
 - **Pass/fail:** HTTP status < 400 and no transport error. Assertions arrive with test scripts (roadmap).
 - **Side effects are intentional:** Captures and tokens update the environment during the run, so chained flows work (token → create → read). Runs are not written to history, to avoid flooding it. Results can be exported as JSON.
+
+---
+
+## 2026-12-04 — Round 3: personal accounts with sync across devices
+
+The user wants every person to set their own password and see their collections, environments and changes on any machine (User 1 on laptop 1 and laptop 2; User 2 separately). No GitHub or Google account, and no paid plans.
+
+| Question | Decision |
+|---|---|
+| Database | **Neon Postgres**, free plan, connected from Vercel → Storage |
+| Who can sign up | Anyone with the **invite code** (`FERRY_INVITE_CODE`) |
+| Secrets | Synced, **encrypted by the server** (`FERRY_ENCRYPTION_KEY`) |
+| Forgotten password | A **recovery code** shown once at sign-up |
+
+## D21 — Three sign-in modes, chosen by configuration
+
+- **Accounts** when `DATABASE_URL` (or `POSTGRES_URL`) is set.
+- **Shared password** when only `FERRY_PASSWORD` is set (the previous behaviour, unchanged).
+- **Open** otherwise.
+- **Why:** The live deployment keeps working until the database is connected. Local development needs no setup, and `FERRY_LOCAL_DB=file` gives accounts without Postgres (used by the end-to-end tests).
+
+## D22 — Credentials and sessions
+
+- **Usernames:** case-insensitive and unique, 3–32 characters `[a-z0-9._-]`. **Passwords:** at least 8 characters.
+- **Hashing:** passwords and recovery codes are stored as **scrypt** hashes (N=16384, r=8, p=1, 16-byte salt). Login compares against a dummy hash when the user doesn't exist, so timing doesn't reveal which usernames exist.
+- **Recovery codes:** 20 characters from an unambiguous alphabet (~100 bits). A code works once; using it issues a new one.
+- **Sessions:** an HMAC-signed cookie `{uid, sessionVersion, exp}`, HttpOnly, SameSite=Lax, Secure in production, lasting 30 days.
+  - The proxy file checks the signature, so page loads cost no database round-trip.
+  - Data endpoints also check `sessionVersion` against the database. Changing or resetting a password bumps it, which signs out every other device.
+- **Rate limits** per IP: sign-up 5 per 10 minutes, sign-in 10 per minute, recovery 5 per 10 minutes. All configurable.
+- **Alternatives:** GitHub/Google OAuth (the user has no such accounts to rely on); a hosted auth service (more setup, possibly paid).
+
+## D23 — Storage and encryption
+
+- **Tables:** `ferry_users` and `ferry_workspaces` (one row per user: encrypted blob plus `revision`). They're created on first use, so there are no migration scripts.
+- **Encryption:** the workspace JSON is **gzip-compressed, then encrypted with AES-256-GCM**. The key comes from `FERRY_ENCRYPTION_KEY` (a 32-byte hex/base64 value, or a passphrase hashed into a key). The **user id is bound as additional authenticated data**, so a blob can't be moved between accounts.
+- **Driver:** `@neondatabase/serverless` over HTTPS. It fits Vercel functions, with no connection pool to manage.
+- **Dev-only file store:** marked so the bundler doesn't trace the whole project into the function bundle.
+
+## D24 — Sync model: last-saved revision with explicit conflicts
+
+- **Local copy:** the browser keeps a per-user copy in IndexedDB (`ferry-workspace:<userId>`), so the app opens instantly and works offline.
+- **Saving:**
+  - changes upload 1.5 s after the last edit, with the revision they're based on;
+  - the server saves only if that revision is still current (optimistic concurrency) and otherwise answers 409 with its copy;
+  - the user then picks *keep this device* or *use the other device's copy*.
+- **Picking up changes:** other devices check when the tab becomes visible, every minute, and when the network comes back.
+- **Why a whole-workspace document:** one user rarely edits on two devices at the same second. A single encrypted document is simple, private and cheap. Field-level merging (CRDTs) would be far more complex for little gain here.
+- **Synced:** collections, environments (incl. secrets), globals, open tabs, the last 50 history entries, tokens and settings. **Per device:** sidebar tab, expanded folders, panel sizes. Syncing layout made a second device open on the wrong sidebar tab.
+- **First sign-in in a browser that already has work:** Ferry offers to move that work into the account.
+- **Sign-out:** flushes pending changes (it warns if they can't be uploaded), then removes the browser's copy. That's safer on shared machines, and the data is on the server anyway.
+
+## D25 — Auth pages under Next.js 16
+
+- **Suspense:** pages that read configuration per request call `connection()` inside `<Suspense>`, as Cache Components requires.
+- **Uncontrolled forms:** form values are read with `FormData` on submit, so typing or autofill before the page finishes loading isn't lost.
+- **Unique ids:** field ids come from `useId()`. Next.js keeps recently visited pages mounted but hidden, and duplicate ids made a label point at the hidden sign-in page's field.
+- **Full page loads** after sign-in and sign-out (`hardNavigate`) reset all in-memory per-user state.
+
+## D26 — Testing accounts
+
+- **Unit tests:** hashing, recovery codes, encryption (including the user-binding and wrong-key cases), signed sessions (tampering, expiry, key rotation), the file store's revision checks, and the sync decision table.
+- **End-to-end:**
+  - The suite now runs in accounts mode, and every test signs up its own user.
+  - New tests cover: sign-up in the browser with the recovery-code step, a wrong invite code, **two laptops** (separate browser contexts) seeing the same collections and environment values in both directions, users isolated from each other, the conflict dialog, password reset with the recovery code (old password and reused code rejected), sign-out clearing the local copy and sign-in restoring it, and protected endpoints returning 401.
+- **Not tested:** the Postgres store against a real Neon database. It follows the same contract as the file store, and it gets its first real run when Neon is connected.

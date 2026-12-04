@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { downloadJson } from "@/lib/download";
 import { exportWorkspace } from "@/lib/importers";
 import { useWorkspace } from "@/store/workspace";
+import { useSession } from "@/store/session";
 import { dialogs } from "./dialog-host";
 
 /** Link a visible label to its control: give the control an id (selects name their trigger instead). */
@@ -41,15 +42,8 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
   const settings = useWorkspace((s) => s.settings);
   const updateSettings = useWorkspace((s) => s.updateSettings);
   const { theme, setTheme } = useTheme();
-  const [gated, setGated] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!open) return;
-    fetch("/api/auth/status")
-      .then((r) => r.json())
-      .then((d: { gated: boolean }) => setGated(d.gated))
-      .catch(() => setGated(false));
-  }, [open]);
+  const mode = useSession((s) => s.mode);
+  const accounts = mode === "accounts";
 
   const backup = (stripSecrets: boolean) => {
     const s = useWorkspace.getState();
@@ -61,9 +55,10 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
 
   const clearAll = async () => {
     const ok = await dialogs.confirm({
-      title: "Delete all local data?",
-      description:
-        "This removes every collection, environment, global variable, open tab and history entry stored in this browser. Export a backup first if you need it.",
+      title: accounts ? "Clear your whole workspace?" : "Delete all local data?",
+      description: accounts
+        ? "This removes every collection, environment, global variable, open tab and history entry from your account — on all your devices. Export a backup first if you need it."
+        : "This removes every collection, environment, global variable, open tab and history entry stored in this browser. Export a backup first if you need it.",
       confirmText: "Delete everything",
       destructive: true,
     });
@@ -147,8 +142,9 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
           <div className="flex flex-col gap-2">
             <Label className="text-sm">Your data</Label>
             <p className="text-xs text-muted-foreground">
-              Collections, environments (including secrets) and history live only in this browser’s IndexedDB. Nothing is stored on the server; the proxy does
-              not log requests.
+              {accounts
+                ? "Collections, environments (including secrets) and history are saved to your account, encrypted on the server, and available on any device you sign in on. This browser keeps a copy for speed and offline use. The proxy does not log requests."
+                : "Collections, environments (including secrets) and history live only in this browser’s IndexedDB. Nothing is stored on the server; the proxy does not log requests."}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => backup(true)}>
@@ -158,11 +154,11 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
                 <Download /> Back up (with secrets)
               </Button>
               <Button size="sm" variant="destructive" onClick={clearAll}>
-                <Trash2 /> Delete all local data
+                <Trash2 /> {accounts ? "Clear workspace" : "Delete all local data"}
               </Button>
             </div>
           </div>
-          {gated && (
+          {mode === "password" && (
             <>
               <Separator />
               <Row label="Session" hint="This deployment is password-protected.">

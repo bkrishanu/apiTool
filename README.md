@@ -24,6 +24,7 @@
 - [Quick start (local)](#quick-start-local)
 - [Configuration (environment variables)](#configuration-environment-variables)
 - [Deploying to Vercel](#deploying-to-vercel)
+- [Personal accounts and sync across devices](#personal-accounts-and-sync-across-devices)
 - [Using Ferry with Adobe Experience Platform](#using-ferry-with-adobe-experience-platform)
 - [Environments and variables](#environments-and-variables)
 - [The proxy and security](#the-proxy-and-security)
@@ -77,6 +78,12 @@
   - **Query Service editor**: run batch queries and track their state, or run accelerated-store queries and see rows.
   - **XDM schema browser**: tenant and global schemas, with a field tree and copy-path.
 
+**Accounts & sync**
+- **Personal accounts**: each person signs up with a username and password (needs your invite code). Their collections, environments, history and settings are saved to their account and **follow them to any device** they sign in on.
+- **Privacy:** workspaces are encrypted on the server (AES-256-GCM), and users never see each other's data.
+- **Saving:** changes save automatically a moment after you make them. Other devices pick them up when you return to the tab. A dialog asks which copy to keep if two devices edited at once.
+- **Recovery:** a recovery code at sign-up lets you reset a forgotten password. **Change password** and **Delete account** are in the account menu.
+
 **Look & feel**
 - Clean, dense, professional UI with light / dark / system themes and a teal accent.
 - Resizable panes, keyboard-first, and accessible (Radix primitives, focus states, ARIA labels).
@@ -89,7 +96,8 @@
 | Framework | Next.js 16 (App Router, Turbopack) + React 19 + TypeScript (strict) |
 | UI | Tailwind CSS v4, shadcn/ui (Radix), lucide-react, sonner, next-themes |
 | Editors | CodeMirror 6 (`@uiw/react-codemirror`) |
-| State / storage | Zustand + IndexedDB (`idb-keyval`), debounced persistence |
+| State / storage | Zustand + IndexedDB (`idb-keyval`), debounced persistence; per-user sync to Neon Postgres |
+| Accounts | scrypt password hashes, HMAC-signed session cookies, AES-256-GCM workspace encryption (Node `crypto`) |
 | Validation | Zod |
 | Proxy | Next.js route handler + undici (custom DNS guard) |
 | Tests | Vitest (unit) and Playwright (end-to-end) |
@@ -123,10 +131,22 @@ Other scripts:
 
 Copy `.env.example` to `.env.local` for local development, or set the variables in Vercel.
 
+Ferry runs in one of three modes, chosen automatically:
+
+| Mode | When | Sign-in | Where data lives |
+|---|---|---|---|
+| **Personal accounts** | A database is configured (`DATABASE_URL`) | Each person's own username + password | Their account (encrypted on the server), plus a copy in each browser |
+| **Shared password** | No database, `FERRY_PASSWORD` set | One password for everyone | Each person's browser only |
+| **Open** | Neither | None | Each person's browser only (local development) |
+
 | Variable | Default | Purpose |
 |---|---|---|
-| `FERRY_PASSWORD` | *(unset — open)* | Enables the password gate on every page and API route. **Set this for any public deployment.** |
-| `FERRY_SESSION_SECRET` | `FERRY_PASSWORD` | Optional key for signing the session cookie. Changing it signs everyone out. |
+| `DATABASE_URL` | *(unset)* | Neon Postgres connection string. Setting it turns on **personal accounts**. Vercel adds it when you connect Neon. `POSTGRES_URL` also works. |
+| `FERRY_ENCRYPTION_KEY` | *(required with accounts)* | Key used to encrypt every workspace at rest. **Keep it safe:** changing or losing it makes saved workspaces unreadable. |
+| `FERRY_INVITE_CODE` | *(unset — sign-up off)* | The code people must enter to create an account. Share it only with people you want on your deployment. |
+| `FERRY_SESSION_SECRET` | `FERRY_ENCRYPTION_KEY` / `FERRY_PASSWORD` | Optional key for signing session cookies. Changing it signs everyone out. |
+| `FERRY_SIGNUP_RATE_LIMIT` / `FERRY_LOGIN_RATE_LIMIT` | `5` / `10` | Sign-ups per 10 minutes / sign-in attempts per minute, per client IP. |
+| `FERRY_PASSWORD` | *(unset — open)* | Shared-password mode only (ignored when accounts are on). |
 | `FERRY_RATE_LIMIT_PER_MINUTE` | `120` | Proxy requests per minute per client IP (per server instance). |
 | `FERRY_MAX_RESPONSE_BYTES` | `3145728` | Largest response body the proxy returns. Larger bodies are truncated and flagged. |
 | `FERRY_ALLOW_PRIVATE_NETWORKS` | `false` | **Local development only.** Lets the proxy reach localhost and private IPs. |
@@ -135,13 +155,41 @@ Copy `.env.example` to `.env.local` for local development, or set the variables 
 
 1. Push this repository to GitHub (`https://github.com/bkrishanu/apiTool`).
 2. In Vercel, choose **Add New → Project** and import the repository. The framework is detected as **Next.js**; keep the default build settings. No `vercel.json` is needed.
-3. Under **Settings → Environment Variables**, add **`FERRY_PASSWORD`** (and optionally the other variables above) for Production and Preview.
-4. Deploy. Open the URL, sign in with the password, and you're in.
+3. Choose how people sign in:
+   - **Personal accounts (recommended):** follow [the steps below](#personal-accounts-and-sync-across-devices).
+   - **Shared password:** under **Settings → Environment Variables**, add **`FERRY_PASSWORD`**.
+4. Deploy. Open the URL and sign in.
 
 Notes:
 - The proxy route sets `maxDuration = 60` seconds. The in-app timeout is capped at 120 s, but requests that run past the function's limit are cut off by Vercel.
 - Vercel limits function payloads to ~4.5 MB, so the proxy caps request bodies at 4 MB and responses at 3 MB (configurable).
 - For extra protection, add a Vercel Firewall rate-limit rule on `/api/proxy`.
+
+## Personal accounts and sync across devices
+
+With accounts on, User 1 signs up once, works on laptop 1, then signs in on laptop 2 and finds the same collections, environments and settings. User 2 has a separate account and never sees User 1's data.
+
+### Set up (once, in Vercel; free)
+1. **Add a database:** open your Vercel project → **Storage** → **Create Database / Connect** → **Neon** (Postgres, free plan) → connect it to the project for all environments. Vercel adds `DATABASE_URL` for you. Ferry creates its two tables, users and workspaces, on first use.
+2. **Add the encryption key:** **Settings → Environment Variables** → `FERRY_ENCRYPTION_KEY` = a random value, e.g. from
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+   Store a copy somewhere safe. Without it, saved workspaces can't be decrypted.
+3. **Add an invite code:** `FERRY_INVITE_CODE` = any phrase you'll give to the people you invite.
+4. **Remove `FERRY_PASSWORD`** (optional). It's ignored once accounts are on.
+5. **Redeploy:** Deployments → ⋯ → Redeploy.
+
+### Using it
+- **Sign up:** open the URL → **Create an account** → username, password, invite code. **Save the recovery code** shown next; it's the only way to reset a forgotten password.
+- **Your browser's existing work:** on the first sign-in, Ferry offers to move what's already in that browser into your account.
+- **Saving:** automatic. The account menu (your initial, top right) shows *All changes saved*, *Saving…* or *Offline*. While offline you keep working, and changes upload when you're back online.
+- **Another laptop:** sign in there and everything is waiting. Changes made elsewhere appear when you return to the tab, or within a minute.
+- **Edited on two devices at once:** Ferry asks which copy to keep instead of silently overwriting.
+- **Account menu:** **Save now**, **Change password** (signs out your other devices), **Sign out** (removes this browser's copy; it's safe on the server), and **Delete account**.
+- **Forgot password:** use **Forgot password?** on the sign-in page with your username and recovery code. You'll get a new recovery code.
+
+What is synced: collections, environments (including secrets), globals, open tabs, the last 50 history entries, cached tokens and settings. What stays per device: sidebar layout, expanded folders and panel sizes.
 
 ## Using Ferry with Adobe Experience Platform
 
@@ -223,7 +271,11 @@ What the proxy does and doesn't do:
 - **Redirects** are followed (up to 10). Each hop is re-checked, and credentials are dropped when the origin changes.
 - **Limits:** request timeout (default 30 s, max 120 s), 4 MB request bodies, 3 MB responses, and a per-IP rate limit.
 
-Your data stays in **your browser's IndexedDB**: collections, environments (including secrets), history and cached tokens. Nothing is stored server-side. Use **Settings → Back up** to export it.
+**Where your data lives:**
+- **With personal accounts:** in your account, encrypted on the server with AES-256-GCM. The key lives only in Vercel's environment, and each workspace is bound to its user. Each browser you sign in on keeps a copy.
+- **Otherwise:** only in your browser's IndexedDB.
+
+Either way, **Settings → Back up** exports it. Passwords and recovery codes are stored only as scrypt hashes, and session cookies are HMAC-signed, HttpOnly and SameSite=Lax.
 
 ## Regenerating the AEP collections
 
@@ -255,12 +307,13 @@ npm run aep:import -- --fresh # re-download every spec first
 ## Testing
 
 ```bash
-npm test                          # 67 unit tests
+npm test                          # 80 unit tests
 npx playwright install chromium   # once
-npm run test:e2e                  # 15 end-to-end tests (starts `next dev` on port 3211)
+npm run test:e2e                  # 23 end-to-end tests (starts `next dev` on port 3211 in accounts mode)
 
-# the same suite against a deployment (signs in first; the password is read from the environment only)
-FERRY_E2E_URL=https://your-app.vercel.app FERRY_E2E_PASSWORD=… npm run test:e2e:live
+# the same suite against a deployment (credentials are read from the environment only)
+FERRY_E2E_URL=https://your-app.vercel.app FERRY_E2E_PASSWORD=… npm run test:e2e:live   # shared-password mode
+FERRY_E2E_URL=https://your-app.vercel.app FERRY_E2E_INVITE=… npm run test:e2e:live     # accounts mode: creates throwaway test accounts
 ```
 
 The end-to-end tests mock `/api/proxy`, so they need neither network access nor Adobe credentials. They cover:
@@ -274,7 +327,9 @@ The end-to-end tests mock `/api/proxy`, so they need neither network access nor 
 src/
   app/
     api/proxy/route.ts        server-side request proxy (SSRF guard, limits, exact headers)
-    api/auth/*                password-gate login / logout / status
+    api/auth/*                sign-up / sign-in / recovery / password / account / status
+    api/workspace/route.ts    per-user workspace (encrypted, revision-checked saves)
+    signup/ recover/          account pages
     login/                    sign-in page
     icon.svg, favicon.ico, apple-icon.png, manifest.ts
   proxy.ts                    password gate (Next.js 16 "proxy", formerly middleware)
@@ -298,7 +353,8 @@ src/
     aep-client.ts             AEP helper calls (uses the active environment's credentials)
     openapi/convert.ts        OpenAPI → collection converter (AEP generator + user imports)
     openapi/import.ts         OpenAPI detection (JSON/YAML) + {{baseUrl}} / auth mapping
-    server/                   network guard, rate limit, session signing
+    server/                   network guard, rate limit, sessions, crypto, account store (Neon / file)
+    sync.ts                   workspace sync engine (debounced saves, conflicts, offline)
   store/                      Zustand stores (persisted workspace, runtime state)
 public/aep/                   generated AEP collections + environment template
 scripts/                      AEP generator, icon generator, Vitest launcher
@@ -314,5 +370,5 @@ Ideas for future releases. See [docs/DECISIONS.md](docs/DECISIONS.md) for what's
 - Query Service results for SELECT through the PostgreSQL interface (server-side `pg` connection).
 - Response diff between runs, and saved example responses.
 - GraphQL mode; WebSocket / Server-Sent Events.
-- Optional cloud sync, workspaces and share links.
+- Shared team workspaces and share links (accounts are in place).
 - PWA / offline install.

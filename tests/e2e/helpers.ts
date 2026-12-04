@@ -34,9 +34,31 @@ export function header(req: ProxyBody | undefined, name: string): string | undef
   return req?.headers.find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
 }
 
-export async function freshWorkspace(page: Page) {
+export const INVITE_CODE = process.env.FERRY_E2E_INVITE ?? "e2e-invite";
+
+export function randomUsername(prefix = "user") {
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * Open the app with an empty workspace. On deployments with personal accounts this signs up a
+ * brand-new user (cookies are shared with the page's browser context).
+ */
+export async function freshWorkspace(page: Page, opts: { username?: string; password?: string } = {}) {
+  const status = (await (await page.request.get("/api/auth/status")).json()) as { mode: string; user?: unknown };
+  if (status.mode === "accounts" && !status.user) {
+    const res = await page.request.post("/api/auth/signup", {
+      data: { username: opts.username ?? randomUsername(), password: opts.password ?? "password123", inviteCode: INVITE_CODE },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
   await page.goto("/");
   await expect(page.getByLabel("Request URL")).toBeVisible({ timeout: 30_000 });
+}
+
+/** Wait until the account menu reports that everything is saved to the server. */
+export async function waitForSaved(page: Page) {
+  await expect(page.getByRole("button", { name: /^Account: .* — All changes saved$/ })).toBeVisible({ timeout: 20_000 });
 }
 
 /** Merge JSON variables into the active environment through the UI. */

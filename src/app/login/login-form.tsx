@@ -1,62 +1,71 @@
 "use client";
 
+import { hardNavigate } from "@/lib/navigate";
 import * as React from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Loader2, LockKeyhole } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { FerryLogo } from "@/components/common/ferry-logo";
+import { LockKeyhole } from "lucide-react";
+import { AuthCard, ConfigProblems, Field, FormError, postJson, safeNext, SubmitButton } from "./auth-ui";
 
-export function LoginForm() {
+export function LoginForm({ mode, signupEnabled, problems }: { mode: "accounts" | "password" | "open"; signupEnabled: boolean; problems: string[] }) {
   const params = useSearchParams();
-  const [password, setPassword] = React.useState("");
-  const [error, setError] = React.useState<string | null>(null);
+  const accounts = mode === "accounts";
+  const [error, setError] = React.useState<string | null>(params.get("expired") ? "Your session ended. Please sign in again." : null);
   const [busy, setBusy] = React.useState(false);
 
-  const submit = async (e: React.FormEvent) => {
+  // Uncontrolled inputs: anything typed (or autofilled) before the page finishes loading is kept.
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const username = String(form.get("username") ?? "");
+    const password = String(form.get("password") ?? "");
     setBusy(true);
     setError(null);
-    try {
-      const res = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
-      const data = (await res.json()) as { ok: boolean; error?: string };
-      if (!data.ok) {
-        setError(data.error ?? "Sign-in failed.");
-        return;
-      }
-      const next = params.get("next");
-      location.href = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
-    } catch {
-      setError("Could not reach the server.");
-    } finally {
-      setBusy(false);
-    }
+    const res = await postJson("/api/auth/login", accounts ? { username, password } : { password });
+    setBusy(false);
+    if (!res.ok) return setError(res.error ?? "Sign-in failed.");
+    hardNavigate(safeNext(params.get("next")));
   };
 
   return (
-    <form onSubmit={submit} className="w-full max-w-sm rounded-xl border bg-background p-6 shadow-sm">
-      <FerryLogo className="text-lg" />
-      <h1 className="mt-5 flex items-center gap-2 text-base font-semibold">
-        <LockKeyhole className="size-4 text-primary" /> This workspace is protected
-      </h1>
-      <p className="mt-1 text-sm text-muted-foreground">Enter the access password to continue.</p>
-      <div className="mt-5 flex flex-col gap-1.5">
-        <Label htmlFor="password">Password</Label>
-        <Input
+    <AuthCard
+      title={
+        <>
+          <LockKeyhole className="size-4 text-primary" /> {accounts ? "Sign in to Ferry" : "This workspace is protected"}
+        </>
+      }
+      subtitle={accounts ? "Your collections and environments follow you to any device you sign in on." : "Enter the access password to continue."}
+    >
+      <ConfigProblems problems={problems} />
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        {accounts && (
+          <Field id="username" label="Username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus name="username" required />
+        )}
+        <Field
           id="password"
+          label="Password"
           type="password"
-          autoFocus
           autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          autoFocus={!accounts}
+          name="password"
+          required
           aria-invalid={!!error}
         />
-        {error && <p className="text-xs text-destructive">{error}</p>}
-      </div>
-      <Button type="submit" className="mt-5 w-full" disabled={busy || !password}>
-        {busy && <Loader2 className="animate-spin" />} Sign in
-      </Button>
-    </form>
+        <FormError error={error} />
+        <SubmitButton busy={busy}>Sign in</SubmitButton>
+      </form>
+      {accounts && (
+        <div className="mt-5 flex items-center justify-between text-xs">
+          <Link href="/recover" className="text-muted-foreground hover:text-foreground hover:underline">
+            Forgot password?
+          </Link>
+          {signupEnabled && (
+            <Link href="/signup" className="font-medium text-primary hover:underline">
+              Create an account
+            </Link>
+          )}
+        </div>
+      )}
+    </AuthCard>
   );
 }

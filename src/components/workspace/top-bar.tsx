@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { FerryLogo } from "@/components/common/ferry-logo";
 import { dialogs } from "@/components/dialogs/dialog-host";
 import { AepBar } from "@/components/aep/aep-bar";
+import { AccountMenu } from "@/components/account/account-menu";
 import { createAepEnvironment } from "@/lib/aep-client";
 import { useRuntime } from "@/store/runtime";
 import { useWorkspace } from "@/store/workspace";
@@ -200,6 +201,7 @@ export function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <AccountMenu />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button size="icon-sm" variant="ghost" aria-label="Settings" onClick={() => dialogs.settings()}>

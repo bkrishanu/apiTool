@@ -15,6 +15,7 @@ import { QueryServiceDialog } from "@/components/aep/query-service-dialog";
 import { SchemaBrowserDialog } from "@/components/aep/schema-browser-dialog";
 import { RunnerDialog } from "@/components/runner/runner-dialog";
 import { useRuntime } from "@/store/runtime";
+import { SyncConflictDialog } from "@/components/account/account-menu";
 
 type PromptState = { title: string; label?: string; initial?: string; confirmText?: string; resolve: (v: string | null) => void };
 type ConfirmState = { title: string; description?: string; confirmText?: string; destructive?: boolean; resolve: (v: boolean) => void };
@@ -117,6 +118,7 @@ export function DialogHost() {
       <QueryServiceDialog open={s.queryServiceOpen} onClose={() => set({ queryServiceOpen: false })} />
       <SchemaBrowserDialog open={s.schemaBrowserOpen} onClose={() => set({ schemaBrowserOpen: false })} />
       {s.runner && <RunnerDialog {...s.runner} onClose={() => set({ runner: null })} />}
+      <SyncConflictDialog />
     </>
   );
 }

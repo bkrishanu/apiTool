@@ -1,46 +1,10 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { freshWorkspace, mockProxy } from "./helpers";
 
 /**
  * Smoke tests for the core flows. The /api/proxy endpoint is mocked so the tests are
  * deterministic and need no network access or Adobe credentials.
  */
-
-type ProxyBody = { method: string; url: string; headers: [string, string][]; body: { type: string; text?: string } | null };
-
-function b64(s: string) {
-  return Buffer.from(s).toString("base64");
-}
-
-async function mockProxy(page: Page, handler: (req: ProxyBody) => { status?: number; body?: unknown; headers?: [string, string][] }) {
-  const seen: ProxyBody[] = [];
-  await page.route("**/api/proxy", async (route: Route) => {
-    const req = route.request().postDataJSON() as ProxyBody;
-    seen.push(req);
-    const r = handler(req);
-    const text = typeof r.body === "string" ? r.body : JSON.stringify(r.body ?? {});
-    await route.fulfill({
-      json: {
-        ok: true,
-        status: r.status ?? 200,
-        statusText: r.status === 401 ? "Unauthorized" : "OK",
-        headers: r.headers ?? [["content-type", "application/json"]],
-        sentHeaders: [["Host", new URL(req.url).host], ...req.headers],
-        body: b64(text),
-        size: text.length,
-        truncated: false,
-        timeMs: 42,
-        finalUrl: req.url,
-        redirects: [],
-      },
-    });
-  });
-  return seen;
-}
-
-async function freshWorkspace(page: Page) {
-  await page.goto("/");
-  await expect(page.getByLabel("Request URL")).toBeVisible({ timeout: 30_000 });
-}
 
 test.beforeEach(async ({ context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
