@@ -232,3 +232,12 @@ test("collection runner iterates over a CSV data file", async ({ page }) => {
   await expect(dialog.getByText("3 passed")).toBeVisible();
   await expect(dialog.getByText("1 failed")).toBeVisible();
 });
+
+test("the menu of an unopened AEP library collection loads it and offers editing", async ({ page }) => {
+  await freshWorkspace(page);
+  const tree = page.getByRole("complementary", { name: "Sidebar" }).getByRole("tree", { name: "Schema Registry API" });
+  await expect(tree.locator("svg.lucide-lock")).toHaveCount(0);
+  await tree.getByRole("button", { name: "Actions for Schema Registry API" }).click();
+  await expect(page.getByRole("menuitem", { name: "Add request" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Reset to default" })).toHaveAttribute("data-disabled", "");
+});

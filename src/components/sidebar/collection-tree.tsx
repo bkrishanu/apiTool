@@ -53,9 +53,9 @@ function MenuItems({ items, kind }: { items: MenuItemSpec[]; kind: "dropdown" | 
   );
 }
 
-function RowMenu({ items, children }: { items: MenuItemSpec[]; children: React.ReactNode }) {
+function RowMenu({ items, children, onOpen }: { items: MenuItemSpec[]; children: React.ReactNode; onOpen?: () => void }) {
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={(o) => o && onOpen?.()}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-52">
         <MenuItems items={items} kind="context" />
@@ -64,9 +64,9 @@ function RowMenu({ items, children }: { items: MenuItemSpec[]; children: React.R
   );
 }
 
-function MoreButton({ items, label }: { items: MenuItemSpec[]; label: string }) {
+function MoreButton({ items, label, onOpen }: { items: MenuItemSpec[]; label: string; onOpen?: () => void }) {
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(o) => o && onOpen?.()}>
       <DropdownMenuTrigger asChild>
         <Button
           size="icon-xs"
@@ -372,51 +372,55 @@ export function CollectionNode({
       };
 
   const runCollection: MenuItemSpec = { label: "Run collection…", icon: <Play />, onSelect: () => void dialogs.runner(collection.id) };
-  const menu: MenuItemSpec[] = readOnly
-    ? [
-        runCollection,
-        { label: "View settings", icon: <Settings2 />, onSelect: () => dialogs.collection(collection.id) },
-        { label: "Export", icon: <Download />, onSelect: () => downloadJson(exportCollection(collection), `${slugify(collection.name)}.collection.json`) },
-      ]
-    : [
-        runCollection,
-        { label: "Add request", icon: <FilePlus />, onSelect: () => ws().newRequestIn(collection.id, null) },
-        {
-          label: "Add folder",
-          icon: <FolderPlus />,
-          onSelect: async () => {
-            const name = await dialogs.prompt({ title: "New folder", initial: "New Folder", confirmText: "Create" });
-            if (name) ws().newFolderIn(collection.id, null, name);
+  // a library collection that has not loaded yet: load it when its menu opens, then the full menu appears
+  const placeholder = readOnly && library;
+  const menu: MenuItemSpec[] = placeholder
+    ? [{ label: "Loading…", icon: <Loader2 className="animate-spin" />, onSelect: () => undefined, disabled: true }]
+    : readOnly
+      ? [
+          runCollection,
+          { label: "View settings", icon: <Settings2 />, onSelect: () => dialogs.collection(collection.id) },
+          { label: "Export", icon: <Download />, onSelect: () => downloadJson(exportCollection(collection), `${slugify(collection.name)}.collection.json`) },
+        ]
+      : [
+          runCollection,
+          { label: "Add request", icon: <FilePlus />, onSelect: () => ws().newRequestIn(collection.id, null) },
+          {
+            label: "Add folder",
+            icon: <FolderPlus />,
+            onSelect: async () => {
+              const name = await dialogs.prompt({ title: "New folder", initial: "New Folder", confirmText: "Create" });
+              if (name) ws().newFolderIn(collection.id, null, name);
+            },
           },
-        },
-        "separator",
-        { label: "Settings, auth & variables", icon: <Settings2 />, onSelect: () => dialogs.collection(collection.id) },
-        {
-          label: "Rename",
-          icon: <Pencil />,
-          onSelect: async () => {
-            const name = await dialogs.prompt({ title: "Rename collection", initial: collection.name, confirmText: "Rename" });
-            if (name) ws().updateCollection(collection.id, { name });
+          "separator",
+          { label: "Settings, auth & variables", icon: <Settings2 />, onSelect: () => dialogs.collection(collection.id) },
+          {
+            label: "Rename",
+            icon: <Pencil />,
+            onSelect: async () => {
+              const name = await dialogs.prompt({ title: "Rename collection", initial: collection.name, confirmText: "Rename" });
+              if (name) ws().updateCollection(collection.id, { name });
+            },
           },
-        },
-        { label: "Duplicate", icon: <Copy />, onSelect: () => ws().duplicateCollection(collection.id) },
-        {
-          label: "Export",
-          icon: <Download />,
-          onSelect: () => {
-            downloadJson(exportCollection(collection, { stripSecrets: true }), `${slugify(collection.name)}.collection.json`);
-            toast.success("Collection exported (secret variable values removed)");
+          { label: "Duplicate", icon: <Copy />, onSelect: () => ws().duplicateCollection(collection.id) },
+          {
+            label: "Export",
+            icon: <Download />,
+            onSelect: () => {
+              downloadJson(exportCollection(collection, { stripSecrets: true }), `${slugify(collection.name)}.collection.json`);
+              toast.success("Collection exported (secret variable values removed)");
+            },
           },
-        },
-        "separator",
-        removeItem,
-      ];
+          "separator",
+          removeItem,
+        ];
 
   if (filtering && items.length === 0 && !collection.name.toLowerCase().includes(filter.trim().toLowerCase())) return null;
 
   return (
     <div role="tree" aria-label={collection.name}>
-      <RowMenu items={menu}>
+      <RowMenu items={menu} onOpen={placeholder ? onExpand : undefined}>
         <TreeRow
           depth={0}
           aria-expanded={open}
@@ -431,12 +435,15 @@ export function CollectionNode({
           <Library className={cn("size-3.5 shrink-0", readOnly || library ? "text-primary" : "text-muted-foreground")} />
           <span className="min-w-0 flex-1 truncate">{collection.name}</span>
           {customized && (
-            <span className="shrink-0 text-[10px] font-normal text-muted-foreground" title="You have changed this collection. Reset to default from the ⋯ menu.">
+            <span
+              className="shrink-0 text-[10px] font-normal text-muted-foreground"
+              title="You have changed this collection. Reset to default from the ⋯ menu."
+            >
               edited
             </span>
           )}
           {readOnly && !library && <Lock className="size-3 shrink-0 text-muted-foreground/70" />}
-          <MoreButton items={menu} label={`Actions for ${collection.name}`} />
+          <MoreButton items={menu} label={`Actions for ${collection.name}`} onOpen={placeholder ? onExpand : undefined} />
         </TreeRow>
       </RowMenu>
       {open && (
