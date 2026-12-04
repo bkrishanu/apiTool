@@ -221,6 +221,7 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
                   descriptions={draft.pathVariables.some((p) => p.description)}
                   onChange={(pathVariables) => update((d) => ({ ...d, pathVariables }))}
                 />
+                <EmptyPathVariablesHint names={draft.pathVariables.filter((p) => !p.value.trim()).map((p) => p.key)} />
               </section>
             )}
           </TabsContent>
@@ -310,5 +311,22 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
         </div>
       </Tabs>
     </div>
+  );
+}
+
+/** An empty path variable leaves an empty segment (".../schemas/"), which often hits a different endpoint. */
+function EmptyPathVariablesHint({ names }: { names: string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+      {names.map((n, i) => (
+        <React.Fragment key={n}>
+          {i > 0 && ", "}
+          <code className="font-mono">{n}</code>
+        </React.Fragment>
+      ))}{" "}
+      {names.length === 1 ? "has" : "have"} no value, so that part of the path will be empty. The request may reach a different endpoint
+      (for example a list instead of a single item).
+    </p>
   );
 }

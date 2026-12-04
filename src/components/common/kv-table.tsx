@@ -89,6 +89,9 @@ export function KeyValueTable<T extends Row>({
   };
 
   const allEnabled = rows.length > 0 && rows.every((r) => r.enabled);
+  // Path variables are always applied (the :name is in the URL), so there is nothing to toggle.
+  const toggles = !fixedKeys;
+  const columnCount = (toggles ? 1 : 0) + 3 + (descriptions ? 1 : 0);
   const display = editable && !fixedKeys ? [...rows, ghost] : rows;
 
   if (bulk && editable && !fixedKeys) {
@@ -126,7 +129,7 @@ export function KeyValueTable<T extends Row>({
       <div className="overflow-hidden rounded-md border">
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
-            <col className="w-8" />
+            {toggles && <col className="w-8" />}
             <col className={descriptions ? "w-[30%]" : "w-[38%]"} />
             <col />
             {descriptions && <col className="w-[26%]" />}
@@ -134,11 +137,13 @@ export function KeyValueTable<T extends Row>({
           </colgroup>
           <thead className="bg-muted/50 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             <tr className="border-b">
-              <th className="px-2 py-1.5 text-left">
-                {editable && rows.length > 0 && (
-                  <Checkbox checked={allEnabled} aria-label="Toggle all" onCheckedChange={(v) => onChange?.(rows.map((r) => ({ ...r, enabled: !!v })))} />
-                )}
-              </th>
+              {toggles && (
+                <th className="px-2 py-1.5 text-left">
+                  {editable && rows.length > 0 && (
+                    <Checkbox checked={allEnabled} aria-label="Toggle all" onCheckedChange={(v) => onChange?.(rows.map((r) => ({ ...r, enabled: !!v })))} />
+                  )}
+                </th>
+              )}
               <th className="px-2 py-1.5 text-left font-medium">{keyPlaceholder}</th>
               <th className="px-2 py-1.5 text-left font-medium">{valuePlaceholder}</th>
               {descriptions && <th className="px-2 py-1.5 text-left font-medium">Description</th>}
@@ -167,7 +172,7 @@ export function KeyValueTable<T extends Row>({
           <tbody>
             {display.length === 0 && (
               <tr>
-                <td colSpan={descriptions ? 5 : 4} className="px-3 py-4 text-center text-xs text-muted-foreground">
+                <td colSpan={columnCount} className="px-3 py-4 text-center text-xs text-muted-foreground">
                   {emptyHint ?? "Nothing here."}
                 </td>
               </tr>
@@ -177,18 +182,20 @@ export function KeyValueTable<T extends Row>({
               const isSecret = !!row.secret;
               const set = (patch: Partial<T>) => (isGhost ? addFromGhost(patch) : update(row.id, patch));
               return (
-                <tr key={row.id} className={cn("group border-b last:border-b-0", !row.enabled && !isGhost && "text-muted-foreground")}>
-                  <td className="px-2 align-middle">
-                    {!isGhost && (
-                      <Checkbox
-                        checked={row.enabled}
-                        disabled={!editable}
-                        aria-label="Enabled"
-                        onCheckedChange={(v) => update(row.id, { enabled: !!v } as Partial<T>)}
-                      />
-                    )}
-                  </td>
-                  <td className="border-l p-0">
+                <tr key={row.id} className={cn("group border-b last:border-b-0", toggles && !row.enabled && !isGhost && "text-muted-foreground")}>
+                  {toggles && (
+                    <td className="px-2 align-middle">
+                      {!isGhost && (
+                        <Checkbox
+                          checked={row.enabled}
+                          disabled={!editable}
+                          aria-label="Enabled"
+                          onCheckedChange={(v) => update(row.id, { enabled: !!v } as Partial<T>)}
+                        />
+                      )}
+                    </td>
+                  )}
+                  <td className={cn("p-0", toggles && "border-l")}>
                     {fixedKeys || !editable ? (
                       <div className="truncate px-2.5 py-1.5 font-mono text-[12.5px]" title={row.key}>
                         {row.key}
