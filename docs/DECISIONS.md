@@ -333,3 +333,37 @@ The user asked for: environment colours with an indicator, generated UTC / epoch
   Every request comes from one of the two Experience League pages the user gave, and links to it. The source connection spec id and an example file path are collection variables. *Create a source connection* captures the new id.
 - **Generator:** `scripts/aep-curated.ts` holds hand-written collections, for APIs Adobe documents as tutorials rather than OpenAPI specs. `npm run aep:import -- --curated-only` rebuilds them and Getting Started without downloading every spec, and merges them into `index.json`. Ids are deterministic, like the generated collections.
 - **Not included:** the destination's activation and dataset-export calls. They are generic Flow Service destination calls, documented in separate tutorials and already in the Flow Service – Destinations collection.
+
+## D37 — One Import, one New environment
+
+- **Asked:** there were too many places to add environments and import cURL.
+- **Before:**
+  - **New environment** had three items in the environment switcher, two in the sidebar's + menu, plus a sidebar import button and an item in the *New* menu, each with its own prompt.
+  - **Import cURL** had its own dialog, opened from the *New* menu, the request editor's cURL menu and the command palette, next to a separate *Import*.
+- **Decision:**
+  - **Import:** a single **Import** dialog with two tabs: *File, URL or JSON* and *cURL command*. A cURL command pasted on the first tab switches to the second.
+  - **New environment:** a single **New environment** dialog with *Blank*, *AEP template* and *Import*.
+- **Entry points:**
+  - The *New* menu has *Environment…* and *Import…*.
+  - The environment switcher has *New environment…*.
+  - The sidebar has one **+**.
+  - The command palette has *New environment…* and *Import…*.
+  - The request editor's cURL menu only copies.
+  - The environment editor keeps *Import JSON*, which merges into that environment.
+
+## D38 — Date-times in a chosen time zone
+
+- **Decision:** the Generate menus (per row and for body attributes) have a **Time zone** choice next to the values. It defaults to UTC, lists the device's zone next, then every IANA zone, and is remembered in settings (`generateTimeZone`).
+- **Format:**
+  - UTC stays `YYYY-MM-DDTHH:MM:SSZ`.
+  - Other zones are ISO 8601 with their offset, e.g. `2026-12-05T20:00:00+05:30`, which APIs can parse without guessing the zone.
+- **Dynamic:** a new dynamic variable `{{$datetime:<IANA zone>}}` makes that zone's time on every send. An unknown zone is shown as unresolved.
+- **Zone names:** browsers list some zones under their old names (`Asia/Calcutta`), so the list shows the current ones (`Asia/Kolkata`).
+
+## D39 — The sidebar collapses to a rail
+
+- **Cause:** the section tabs could not shrink below their labels, so a narrow sidebar pushed *History* out of view.
+- **Decision:**
+  - **Tabs:** they shrink. Below 340 px the inactive ones show only their icon, with a tooltip.
+  - **Collapse:** the sidebar collapses to a 44 px **rail** of section icons, not to nothing. Collapsing happens by dragging it narrow, its new collapse button or `Ctrl/⌘+B`. Clicking a rail icon reopens it on that section.
+  - **Width:** the default width is 340 px.

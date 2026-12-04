@@ -1,4 +1,4 @@
-import { GENERATORS, type GeneratorKind } from "./variables";
+import { generator, type GeneratorKind } from "./variables";
 
 /**
  * Find every leaf value in a JSON document together with its path and position in the text, so a
@@ -149,12 +149,12 @@ export function replaceLeaf(text: string, leaf: Pick<JsonLeaf, "start" | "end">,
 }
 
 /**
- * JSON text for a generated value replacing `leaf`. UTC times and UUIDs are strings. Epoch times are
+ * JSON text for a generated value replacing `leaf`. Date-times (UTC or `timeZone`) and UUIDs are strings. Epoch times are
  * numbers unless the attribute currently holds a string. "dynamic" writes a {{$variable}} that makes
  * a new value on every send (bare for numbers, which Ferry substitutes before sending).
  */
-export function generatedJsonValue(kind: GeneratorKind, mode: "fixed" | "dynamic", current: JsonLeafType): string {
-  const g = GENERATORS[kind];
+export function generatedJsonValue(kind: GeneratorKind, mode: "fixed" | "dynamic", current: JsonLeafType, timeZone?: string): string {
+  const g = generator(kind, timeZone);
   const numeric = (kind === "epoch" || kind === "epochMs") && current !== "string";
   if (mode === "fixed") return numeric ? g.make() : JSON.stringify(g.make());
   const placeholder = `{{${g.variable}}}`;

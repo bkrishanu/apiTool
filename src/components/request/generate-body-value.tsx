@@ -5,12 +5,14 @@ import { toast } from "sonner";
 import { Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useGenerateTimeZone, useTimeZoneOptions } from "@/components/common/generate-menu";
 import { generatedJsonValue, leafAt, locateJsonLeaves, replaceLeaf, type JsonLeaf } from "@/lib/json-locate";
-import { GENERATOR_KINDS, GENERATORS, type GeneratorKind } from "@/lib/variables";
+import { generator, GENERATOR_KINDS, type GeneratorKind } from "@/lib/variables";
 import { cn } from "@/lib/utils";
 
 /**
- * Pick a JSON body attribute and set it to a UTC time, epoch time or UUID — fixed now, or a
+ * Pick a JSON body attribute and set it to a date-time (UTC or a chosen time zone), epoch time or UUID — fixed now, or a
  * {{$variable}} that makes a new value on every send. The attribute under the editor's caret is
  * preselected.
  */
@@ -19,6 +21,7 @@ export function GenerateBodyValue({ raw, caret, onChange }: { raw: string; caret
   const [filter, setFilter] = React.useState("");
   const [selected, setSelected] = React.useState<string | null>(null);
   const [mode, setMode] = React.useState<"fixed" | "dynamic">("fixed");
+  const [tz, setTz] = useGenerateTimeZone();
 
   const leaves = React.useMemo(() => (open ? locateJsonLeaves(raw) : undefined), [open, raw]);
   const f = filter.trim().toLowerCase();
@@ -35,12 +38,9 @@ export function GenerateBodyValue({ raw, caret, onChange }: { raw: string; caret
 
   const apply = (kind: GeneratorKind) => {
     if (!current) return;
-    onChange(replaceLeaf(raw, current, generatedJsonValue(kind, mode, current.type)));
-    toast.success(
-      mode === "fixed"
-        ? `Set “${current.path}” to a new ${GENERATORS[kind].label}`
-        : `“${current.path}” now gets a new ${GENERATORS[kind].label} on every send`,
-    );
+    const label = generator(kind, tz).label;
+    onChange(replaceLeaf(raw, current, generatedJsonValue(kind, mode, current.type, tz)));
+    toast.success(mode === "fixed" ? `Set “${current.path}” to a new ${label}` : `“${current.path}” now gets a new ${label} on every send`);
     setOpen(false);
   };
 
@@ -54,7 +54,9 @@ export function GenerateBodyValue({ raw, caret, onChange }: { raw: string; caret
       <PopoverContent align="end" className="w-96 p-0 text-sm">
         <div className="border-b px-3 py-2">
           <p className="font-medium">Generate a value for an attribute</p>
-          <p className="text-[11px] text-muted-foreground">UTC time (YYYY-MM-DDTHH:MM:SSZ), epoch time or UUID. Tip: put the cursor on an attribute first.</p>
+          <p className="text-[11px] text-muted-foreground">
+            Date-time (ISO 8601, in UTC or the time zone below), epoch time or UUID. Tip: put the cursor on an attribute first.
+          </p>
         </div>
         {!leaves ? (
           <p className="px-3 py-4 text-xs text-destructive">The body is not valid JSON, so its attributes can’t be listed. Fix it (or Beautify) first.</p>
@@ -93,12 +95,16 @@ export function GenerateBodyValue({ raw, caret, onChange }: { raw: string; caret
                   </label>
                 ))}
               </div>
+              <TimeZoneSelect value={tz} onChange={setTz} />
               <div className="grid grid-cols-2 gap-1.5">
-                {GENERATOR_KINDS.map((k) => (
-                  <Button key={k} size="xs" variant="outline" disabled={!current} onClick={() => apply(k)} className="justify-start">
-                    {GENERATORS[k].label}
-                  </Button>
-                ))}
+                {GENERATOR_KINDS.map((k) => {
+                  const label = generator(k, tz).label;
+                  return (
+                    <Button key={k} size="xs" variant="outline" disabled={!current} onClick={() => apply(k)} className="justify-start" title={label}>
+                      <span className="truncate">{label}</span>
+                    </Button>
+                  );
+                })}
               </div>
               {!current && <p className="mt-1.5 text-[11px] text-muted-foreground">Choose the attribute to set.</p>}
             </div>
@@ -106,6 +112,36 @@ export function GenerateBodyValue({ raw, caret, onChange }: { raw: string; caret
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+function TimeZoneSelect({ value, onChange }: { value: string; onChange: (tz: string) => void }) {
+  const { local, rest } = useTimeZoneOptions();
+  return (
+    <div className="mb-2 flex items-center gap-2 text-xs">
+      <span className="shrink-0 text-muted-foreground">Time zone</span>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger size="sm" className="h-7 min-w-0 flex-1 font-mono text-xs" aria-label="Time zone">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="max-h-72">
+          <SelectItem value="UTC" className="text-xs">
+            UTC
+          </SelectItem>
+          {local && (
+            <SelectItem value={local} className="text-xs">
+              {local} (this device)
+            </SelectItem>
+          )}
+          <SelectSeparator />
+          {rest.map((z) => (
+            <SelectItem key={z} value={z} className="text-xs">
+              {z}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 

@@ -4,14 +4,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { BookOpen, Check, ChevronDown, ChevronRight, Code2, Copy, ExternalLink, GitFork, Lock, RotateCcw, Save, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { KeyValueTable } from "@/components/common/kv-table";
@@ -185,10 +178,6 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => copyCurl("placeholders")}>
                 <Copy /> Keep all {"{{variables}}"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => dialogs.importCurl()}>
-                <Terminal /> Import from cURL…
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

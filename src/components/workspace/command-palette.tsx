@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useTheme } from "next-themes";
-import { Code2, FilePlus, FolderPlus, Keyboard, Layers, Moon, Play, Settings, Terminal, Upload } from "lucide-react";
+import { Code2, FilePlus, FolderPlus, Keyboard, Layers, Moon, Play, Settings, Upload } from "lucide-react";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { MethodBadge } from "@/components/common/method-badge";
 import { dialogs } from "@/components/dialogs/dialog-host";
@@ -61,11 +61,11 @@ export function CommandPalette() {
             >
               <FolderPlus /> New collection
             </CommandItem>
-            <CommandItem onSelect={() => run(() => dialogs.import())}>
-              <Upload /> Import collection / environment…
+            <CommandItem onSelect={() => run(() => dialogs.newEnvironment())}>
+              <Layers /> New environment…
             </CommandItem>
-            <CommandItem onSelect={() => run(() => dialogs.importCurl())}>
-              <Terminal /> Import cURL…
+            <CommandItem onSelect={() => run(() => dialogs.import())}>
+              <Upload /> Import… (file, URL, JSON, OpenAPI, Postman, cURL)
             </CommandItem>
             <CommandItem onSelect={() => run(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"))}>
               <Moon /> Toggle theme

@@ -3,8 +3,8 @@
 import { create } from "zustand";
 import { PromptDialog, ConfirmDialog } from "./simple-dialogs";
 import { SaveAsDialog } from "./save-as-dialog";
-import { ImportCurlDialog } from "./import-curl-dialog";
-import { ImportDialog } from "./import-dialog";
+import { ImportDialog, type ImportTab } from "./import-dialog";
+import { NewEnvironmentDialog } from "./new-environment-dialog";
 import { EnvironmentDialog } from "./environment-dialog";
 import { CollectionDialog } from "./collection-dialog";
 import { FolderDialog } from "./folder-dialog";
@@ -22,8 +22,9 @@ interface DialogState {
   prompt: PromptState | null;
   confirm: ConfirmState | null;
   saveAsTabId: string | null;
-  importCurlOpen: boolean;
-  importOpen: boolean;
+  /** The Import dialog is open, on this tab. */
+  importTab: ImportTab | null;
+  newEnvironmentOpen: boolean;
   environmentId: string | null | "globals";
   collectionId: string | null;
   folder: { collectionId: string; folderId: string } | null;
@@ -37,8 +38,8 @@ export const useDialogState = create<DialogState>()(() => ({
   prompt: null,
   confirm: null,
   saveAsTabId: null,
-  importCurlOpen: false,
-  importOpen: false,
+  importTab: null,
+  newEnvironmentOpen: false,
   environmentId: null,
   collectionId: null,
   folder: null,
@@ -54,8 +55,12 @@ export const dialogs = {
   prompt: (opts: Omit<PromptState, "resolve">) => new Promise<string | null>((resolve) => set({ prompt: { ...opts, resolve } })),
   confirm: (opts: Omit<ConfirmState, "resolve">) => new Promise<boolean>((resolve) => set({ confirm: { ...opts, resolve } })),
   saveAs: (tabId: string) => set({ saveAsTabId: tabId }),
-  importCurl: () => set({ importCurlOpen: true }),
-  import: () => set({ importOpen: true }),
+  /** The Import dialog on its cURL tab. */
+  importCurl: () => set({ importTab: "curl" }),
+  /** The one Import dialog: files, URLs, JSON, OpenAPI, Postman, environments, backups and cURL. */
+  import: () => set({ importTab: "data" }),
+  /** The one place environments are created from (blank, AEP template or import). */
+  newEnvironment: () => set({ newEnvironmentOpen: true }),
   environment: (id: string | "globals") => set({ environmentId: id }),
   collection: (id: string) => set({ collectionId: id }),
   folder: (collectionId: string, folderId: string) => set({ folder: { collectionId, folderId } }),
@@ -99,8 +104,14 @@ export function DialogHost() {
         />
       )}
       {s.saveAsTabId && <SaveAsDialog tabId={s.saveAsTabId} onClose={() => set({ saveAsTabId: null })} />}
-      <ImportCurlDialog open={s.importCurlOpen} onClose={() => set({ importCurlOpen: false })} />
-      <ImportDialog open={s.importOpen} onClose={() => set({ importOpen: false })} />
+      {s.importTab && <ImportDialog open initialTab={s.importTab} onClose={() => set({ importTab: null })} />}
+      {s.newEnvironmentOpen && (
+        <NewEnvironmentDialog
+          onClose={() => set({ newEnvironmentOpen: false })}
+          onCreated={(id) => set({ newEnvironmentOpen: false, environmentId: id })}
+          onImport={() => set({ newEnvironmentOpen: false, importTab: "data" })}
+        />
+      )}
       {s.environmentId && <EnvironmentDialog id={s.environmentId} onClose={() => set({ environmentId: null })} />}
       {s.collectionId && <CollectionDialog id={s.collectionId} onClose={() => set({ collectionId: null })} />}
       {s.folder && <FolderDialog {...s.folder} onClose={() => set({ folder: null })} />}

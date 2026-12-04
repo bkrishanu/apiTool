@@ -198,10 +198,14 @@ function useShortcuts(toggleSidebar: () => void) {
   }, [toggleSidebar]);
 }
 
+/** Width of the collapsed sidebar: a rail of section icons, so the sidebar never disappears entirely. */
+const SIDEBAR_RAIL_PX = 44;
+
 export function Workspace() {
   const isMobile = useMediaQuery("(max-width: 767px)");
   const [mobileSidebar, setMobileSidebar] = React.useState(false);
   const sidebarRef = usePanelRef();
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const saved = useDefaultLayout({ id: "ferry-main", storage: localStorage });
 
   React.useEffect(() => {
@@ -216,6 +220,9 @@ export function Workspace() {
       }),
     [],
   );
+
+  const expandSidebar = React.useCallback(() => sidebarRef.current?.expand(), [sidebarRef]);
+  const collapseSidebar = React.useCallback(() => sidebarRef.current?.collapse(), [sidebarRef]);
 
   const toggleSidebar = React.useCallback(() => {
     if (isMobile) return setMobileSidebar((v) => !v);
@@ -254,14 +261,15 @@ export function Workspace() {
           <Panel
             id="sidebar"
             panelRef={sidebarRef}
-            defaultSize={300}
-            minSize={220}
+            defaultSize={340}
+            minSize={240}
             maxSize={560}
             collapsible
-            collapsedSize={0}
+            collapsedSize={SIDEBAR_RAIL_PX}
             groupResizeBehavior="preserve-pixel-size"
+            onResize={(size) => setSidebarCollapsed(size.inPixels < SIDEBAR_RAIL_PX + 8)}
           >
-            <Sidebar />
+            <Sidebar collapsed={sidebarCollapsed} onExpand={expandSidebar} onCollapse={collapseSidebar} />
           </Panel>
           <SeparatorHandle />
           <Panel id="main" minSize={420}>

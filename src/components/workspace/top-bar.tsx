@@ -1,7 +1,7 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { ChevronDown, CircleHelp, Command, Eye, FilePlus, FolderPlus, Keyboard, Layers, Menu, Moon, Settings, Sun, Terminal, Upload } from "lucide-react";
+import { ChevronDown, CircleHelp, Command, Eye, FilePlus, FolderPlus, Keyboard, Layers, Menu, Moon, Plus, Settings, Sun, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,7 +21,6 @@ import { TokenIndicator } from "./token-indicator";
 import { EnvColorDot } from "@/components/common/env-color";
 import { envColorValue } from "@/lib/env-colors";
 import { AccountMenu } from "@/components/account/account-menu";
-import { createAepEnvironment } from "@/lib/aep-client";
 import { useRuntime } from "@/store/runtime";
 import { useWorkspace } from "@/store/workspace";
 
@@ -63,32 +62,8 @@ export function EnvironmentSwitcher() {
             ))}
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={async () => {
-              const name = await dialogs.prompt({ title: "New environment", label: "Name", initial: "New Environment", confirmText: "Create" });
-              if (name) dialogs.environment(useWorkspace.getState().createEnvironment(name));
-            }}
-          >
-            <FolderPlus /> New environment
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={async () => {
-              const name = await dialogs.prompt({
-                title: "New AEP environment",
-                label: "Name (e.g. the Developer Console project)",
-                initial: "AEP – Project B",
-                confirmText: "Create",
-              });
-              if (!name) return;
-              const id = createAepEnvironment(name);
-              setActive(id);
-              dialogs.environment(id);
-            }}
-          >
-            <FolderPlus /> New AEP environment (from template)
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => dialogs.import()}>
-            <Upload /> Import from JSON…
+          <DropdownMenuItem onSelect={() => dialogs.newEnvironment()}>
+            <Plus /> New environment…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -145,20 +120,16 @@ export function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           >
             <FolderPlus /> Collection
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={async () => {
-              const name = await dialogs.prompt({ title: "New environment", label: "Name", initial: "New Environment", confirmText: "Create" });
-              if (name) dialogs.environment(useWorkspace.getState().createEnvironment(name));
-            }}
-          >
-            <Layers /> Environment
+          <DropdownMenuItem onSelect={() => dialogs.newEnvironment()}>
+            <Layers /> Environment…
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => dialogs.import()}>
-            <Upload /> Import…
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => dialogs.importCurl()}>
-            <Terminal /> Import cURL…
+          <DropdownMenuItem onSelect={() => dialogs.import()} className="items-start">
+            <Upload className="mt-0.5" />
+            <span className="flex flex-col">
+              Import…
+              <span className="text-[11px] text-muted-foreground">File, URL, JSON, OpenAPI, Postman or cURL</span>
+            </span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

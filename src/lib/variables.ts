@@ -66,6 +66,82 @@ export function utcNow(date = new Date()): string {
   return date.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
+const zoneCache = new Map<string, boolean>();
+
+/** Whether `tz` is an IANA time zone this runtime knows, e.g. "Asia/Kolkata". */
+export function isTimeZone(tz: string): boolean {
+  let ok = zoneCache.get(tz);
+  if (ok === undefined) {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: tz });
+      ok = !!tz;
+    } catch {
+      ok = false;
+    }
+    zoneCache.set(tz, ok);
+  }
+  return ok;
+}
+
+export function isUtcZone(tz: string | undefined): boolean {
+  return !tz || tz === "UTC" || tz === "Etc/UTC" || tz === "GMT";
+}
+
+/** ICU (and so browsers) still list some zones under their old names; show the current ones. */
+const RENAMED_ZONES: Record<string, string> = {
+  "Asia/Calcutta": "Asia/Kolkata",
+  "Asia/Katmandu": "Asia/Kathmandu",
+  "Asia/Saigon": "Asia/Ho_Chi_Minh",
+  "Asia/Rangoon": "Asia/Yangon",
+  "Europe/Kiev": "Europe/Kyiv",
+  "America/Godthab": "America/Nuuk",
+  "Atlantic/Faeroe": "Atlantic/Faroe",
+  "Pacific/Enderbury": "Pacific/Kanton",
+};
+
+function currentZoneName(tz: string): string {
+  const renamed = RENAMED_ZONES[tz];
+  return renamed && isTimeZone(renamed) ? renamed : tz;
+}
+
+/** The browser's own time zone, e.g. "Europe/Berlin". */
+export function localTimeZone(): string {
+  return currentZoneName(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+}
+
+/** Time zones offered by the Generate menus: UTC first, then every IANA zone the browser knows, A–Z. */
+export function timeZones(): string[] {
+  const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  const zones = new Set(all.filter((z) => !isUtcZone(z)).map(currentZoneName));
+  return ["UTC", ...[...zones].sort()];
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Current time in `timeZone` as ISO 8601 with its UTC offset and no milliseconds,
+ * e.g. 2026-12-05T20:00:00+05:30. UTC is written with a "Z", like utcNow().
+ */
+export function zonedNow(timeZone: string, date = new Date()): string {
+  if (isUtcZone(timeZone)) return utcNow(date);
+  const parts: Record<string, string> = {};
+  for (const p of new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(date))
+    parts[p.type] = p.value;
+  const asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  const offset = Math.round((asUtc - Math.floor(date.getTime() / 1000) * 1000) / 60_000);
+  const abs = Math.abs(offset);
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}${offset < 0 ? "-" : "+"}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+}
+
 /** Values the "Generate" menus can produce, either fixed now or as a {{$variable}} regenerated on every send. */
 export const GENERATORS = {
   utc: { label: "UTC time", example: "2026-12-05T14:30:00Z", variable: "$utcTimestamp", make: () => utcNow() },
@@ -75,6 +151,23 @@ export const GENERATORS = {
 } as const;
 export type GeneratorKind = keyof typeof GENERATORS;
 export const GENERATOR_KINDS = Object.keys(GENERATORS) as GeneratorKind[];
+
+export interface Generator {
+  label: string;
+  example: string;
+  variable: string;
+  make: () => string;
+}
+
+/** Prefix of the dynamic variable for the current time in a time zone: {{$datetime:Asia/Kolkata}}. */
+export const ZONED_DATETIME_PREFIX = "$datetime:";
+
+/** A generator; the date-time one ("utc") follows `timeZone` when that is not UTC. */
+export function generator(kind: GeneratorKind, timeZone?: string): Generator {
+  if (kind !== "utc" || isUtcZone(timeZone) || !isTimeZone(timeZone!)) return GENERATORS[kind];
+  const tz = timeZone!;
+  return { label: `Time (${tz})`, example: zonedNow(tz), variable: `${ZONED_DATETIME_PREFIX}${tz}`, make: () => zonedNow(tz) };
+}
 
 const DYNAMIC: Record<string, () => string> = {
   $guid: () => crypto.randomUUID(),
@@ -89,8 +182,21 @@ const DYNAMIC: Record<string, () => string> = {
 
 export const DYNAMIC_VARIABLES = Object.keys(DYNAMIC);
 
+function zonedVariableZone(name: string): string | undefined {
+  if (!name.startsWith(ZONED_DATETIME_PREFIX)) return undefined;
+  const tz = name.slice(ZONED_DATETIME_PREFIX.length);
+  return isTimeZone(tz) ? tz : undefined;
+}
+
 export function isDynamic(name: string): boolean {
-  return name in DYNAMIC;
+  return name in DYNAMIC || zonedVariableZone(name) !== undefined;
+}
+
+/** A fresh value for a dynamic variable ($guid, $datetime:Europe/Paris, …); undefined if it is not one. */
+export function dynamicValue(name: string): string | undefined {
+  if (name in DYNAMIC) return DYNAMIC[name]();
+  const tz = zonedVariableZone(name);
+  return tz === undefined ? undefined : zonedNow(tz);
 }
 
 export interface InterpolateOptions {
@@ -104,7 +210,7 @@ export interface InterpolateOptions {
 export function interpolate(input: string, vars: VarMap, opts: InterpolateOptions = {}, depth = 0): string {
   if (!input || !input.includes("{{")) return input;
   return input.replace(VAR_PATTERN, (whole, name: string) => {
-    if (name in DYNAMIC) return opts.keepDynamic ? whole : DYNAMIC[name]();
+    if (isDynamic(name)) return opts.keepDynamic ? whole : dynamicValue(name)!;
     const entry = vars.get(name);
     if (!entry) return whole;
     if (entry.secret && opts.secretReplacer) return opts.secretReplacer(name);
@@ -123,7 +229,7 @@ export function varState(name: string, vars: VarMap | undefined): "dynamic" | "u
 export function unresolvedVariables(input: string, vars: VarMap): string[] {
   return findVariables(input)
     .map((m) => m.name)
-    .filter((n) => !vars.has(n) && !(n in DYNAMIC));
+    .filter((n) => !vars.has(n) && !isDynamic(n));
 }
 
 export function maskValue(value: string): string {

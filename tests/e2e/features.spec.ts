@@ -32,9 +32,11 @@ test("each AEP environment (project) gets and keeps its own access token", async
 
   // a second project, created from the AEP template
   await page.getByRole("button", { name: "Active environment" }).click();
-  await page.getByRole("menuitem", { name: /New AEP environment/ }).click();
-  await page.getByRole("dialog", { name: "New AEP environment" }).getByRole("textbox").fill("AEP B");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("menuitem", { name: /New environment/ }).click();
+  const create = page.getByRole("dialog", { name: "New environment" });
+  await create.getByText("AEP template", { exact: true }).click();
+  await create.getByRole("textbox", { name: "Name" }).fill("AEP B");
+  await create.getByRole("button", { name: "Create" }).click();
   await page.getByRole("button", { name: "Import JSON" }).click();
   await page
     .getByRole("dialog")

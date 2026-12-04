@@ -3,7 +3,7 @@ import { kv, newRequest, variable } from "@/lib/factories";
 import { generatedJsonValue, leafAt, locateJsonLeaves, replaceLeaf } from "@/lib/json-locate";
 import { prepareRequest } from "@/lib/prepare";
 import { expiresInToMs, tokenFromResponse } from "@/lib/tokens";
-import { buildVarMap, GENERATORS, interpolate, utcNow, varState } from "@/lib/variables";
+import { buildVarMap, generator, GENERATORS, interpolate, isDynamic, timeZones, unresolvedVariables, utcNow, varState, zonedNow } from "@/lib/variables";
 
 describe("UTC / epoch / UUID generators", () => {
   it("formats UTC time as YYYY-MM-DDTHH:MM:SSZ", () => {
@@ -20,6 +20,48 @@ describe("UTC / epoch / UUID generators", () => {
   it("resolves the new dynamic variables on send", () => {
     const out = interpolate("{{$utcTimestamp}}|{{$epoch}}|{{$epochMs}}", new Map());
     expect(out).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\|\d{10}\|\d{13}$/);
+  });
+});
+
+describe("date-times in a chosen time zone", () => {
+  const at = new Date("2026-12-05T14:30:07.123Z");
+
+  it("writes ISO 8601 with the zone's offset (Z for UTC)", () => {
+    expect(zonedNow("UTC", at)).toBe("2026-12-05T14:30:07Z");
+    expect(zonedNow("Asia/Kolkata", at)).toBe("2026-12-05T20:00:07+05:30");
+    expect(zonedNow("America/New_York", at)).toBe("2026-12-05T09:30:07-05:00");
+    expect(zonedNow("America/New_York", new Date("2026-07-01T12:00:00Z"))).toBe("2026-07-01T08:00:00-04:00"); // daylight saving
+    expect(zonedNow("Asia/Kathmandu", at)).toBe("2026-12-05T20:15:07+05:45");
+    expect(zonedNow("Pacific/Kiritimati", at)).toBe("2026-12-06T04:30:07+14:00"); // across midnight
+  });
+
+  it("the date-time generator follows the zone; the others ignore it", () => {
+    expect(generator("utc")).toBe(GENERATORS.utc);
+    expect(generator("utc", "UTC")).toBe(GENERATORS.utc);
+    expect(generator("utc", "Not/AZone")).toBe(GENERATORS.utc);
+    expect(generator("uuid", "Asia/Kolkata")).toBe(GENERATORS.uuid);
+    const ist = generator("utc", "Asia/Kolkata");
+    expect(ist.label).toBe("Time (Asia/Kolkata)");
+    expect(ist.variable).toBe("$datetime:Asia/Kolkata");
+    expect(ist.make()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:30$/);
+    expect(generatedJsonValue("utc", "dynamic", "string", "Europe/Paris")).toBe('"{{$datetime:Europe/Paris}}"');
+    expect(JSON.parse(generatedJsonValue("utc", "fixed", "string", "Asia/Kolkata"))).toMatch(/\+05:30$/);
+  });
+
+  it("resolves {{$datetime:Zone}} on send and treats unknown zones as unresolved", () => {
+    expect(isDynamic("$datetime:Asia/Kolkata")).toBe(true);
+    expect(isDynamic("$datetime:Nowhere/Land")).toBe(false);
+    expect(interpolate("{{$datetime:Asia/Kolkata}}", new Map())).toMatch(/\+05:30$/);
+    expect(interpolate("{{$datetime:Asia/Kolkata}}", new Map(), { keepDynamic: true })).toBe("{{$datetime:Asia/Kolkata}}");
+    expect(unresolvedVariables("{{$datetime:Nowhere/Land}} {{$datetime:UTC}}", new Map())).toEqual(["$datetime:Nowhere/Land"]);
+    expect(varState("$datetime:Europe/Paris", new Map())).toBe("dynamic");
+  });
+
+  it("lists UTC first, without duplicates", () => {
+    const zones = timeZones();
+    expect(zones[0]).toBe("UTC");
+    expect(zones.filter((z) => z === "UTC")).toHaveLength(1);
+    expect(zones).toContain("Asia/Kolkata");
   });
 });
 

@@ -108,6 +108,7 @@ export const DEFAULT_SETTINGS: Settings = {
   timeoutMs: 30000,
   followRedirects: true,
   layout: "stacked",
+  generateTimeZone: "UTC",
 };
 
 function touch(c: Collection): Collection {

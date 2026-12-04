@@ -15,6 +15,8 @@ import {
   Layers,
   Library,
   MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
   Search,
@@ -38,7 +40,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { MethodBadge } from "@/components/common/method-badge";
 import { dialogs } from "@/components/dialogs/dialog-host";
 import { CollectionNode } from "./collection-tree";
-import { createAepEnvironment } from "@/lib/aep-client";
 import { downloadJson, slugify } from "@/lib/download";
 import { exportEnvironment } from "@/lib/importers";
 import { cloneRequest } from "@/lib/tree";
@@ -192,62 +193,35 @@ function EnvironmentsPanel({ filter }: { filter: string }) {
   const f = filter.trim().toLowerCase();
   const list = f ? environments.filter((e) => e.name.toLowerCase().includes(f) || e.variables.some((v) => v.key.toLowerCase().includes(f))) : environments;
 
-  const create = async () => {
-    const name = await dialogs.prompt({ title: "New environment", label: "Name", initial: "New Environment", confirmText: "Create" });
-    if (!name) return;
-    const id = ws().createEnvironment(name);
-    dialogs.environment(id);
-  };
-
   return (
     <div className="flex flex-col gap-3 pb-4">
       <section>
         <SectionTitle
           action={
-            <div className="flex">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button size="icon-xs" variant="ghost" aria-label="Import environment" onClick={() => dialogs.import()}>
-                    <Upload />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Import from JSON</TooltipContent>
-              </Tooltip>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button size="icon-xs" variant="ghost" aria-label="New environment">
-                    <Plus />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={create}>
-                    <Plus /> Blank environment
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={async () => {
-                      const name = await dialogs.prompt({
-                        title: "New AEP environment",
-                        label: "Name (e.g. the Developer Console project)",
-                        initial: "AEP – Project B",
-                        confirmText: "Create",
-                      });
-                      if (!name) return;
-                      const id = createAepEnvironment(name);
-                      ws().setActiveEnvironment(id);
-                      dialogs.environment(id);
-                    }}
-                  >
-                    <Layers /> AEP environment (from template)
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon-xs" variant="ghost" aria-label="New environment" onClick={() => dialogs.newEnvironment()}>
+                  <Plus />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>New environment (blank, AEP template or import)</TooltipContent>
+            </Tooltip>
           }
         >
           Environments
         </SectionTitle>
         <div className="flex flex-col px-1">
-          {list.length === 0 && <p className="px-2 py-2 text-xs text-muted-foreground">No environments{f ? " match" : " yet"}.</p>}
+          {list.length === 0 &&
+            (f ? (
+              <p className="px-2 py-2 text-xs text-muted-foreground">No environments match.</p>
+            ) : (
+              <div className="mx-1 rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground">
+                <p>No environments yet.</p>
+                <Button size="xs" variant="outline" className="mt-2" onClick={() => dialogs.newEnvironment()}>
+                  <Plus /> New environment
+                </Button>
+              </div>
+            ))}
           {list.map((env) => {
             const active = env.id === activeId;
             return (
@@ -453,30 +427,94 @@ const VIEWS: { id: SidebarView; label: string; icon: React.ComponentType<{ class
   { id: "history", label: "History", icon: History },
 ];
 
-export function Sidebar() {
+/** The collapsed sidebar: a slim rail of section icons; picking one opens the sidebar on that section. */
+function SidebarRail({ onExpand }: { onExpand: () => void }) {
+  const view = useWorkspace((s) => s.sidebarView);
+  const setView = useWorkspace((s) => s.setSidebarView);
+  return (
+    <aside className="flex h-full min-h-0 flex-col items-center gap-1 bg-sidebar py-1.5 text-sidebar-foreground" aria-label="Sidebar" data-sidebar-rail>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button size="icon-sm" variant="ghost" aria-label="Expand sidebar" onClick={onExpand} className="text-muted-foreground">
+            <PanelLeftOpen />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="right">Expand sidebar · Ctrl+B</TooltipContent>
+      </Tooltip>
+      <div className="my-0.5 h-px w-6 bg-border" />
+      {VIEWS.map((v) => (
+        <Tooltip key={v.id}>
+          <TooltipTrigger asChild>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={v.label}
+              aria-pressed={view === v.id}
+              onClick={() => {
+                setView(v.id);
+                onExpand();
+              }}
+              className={cn("text-muted-foreground", view === v.id && "bg-sidebar-accent text-foreground")}
+            >
+              <v.icon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">{v.label}</TooltipContent>
+        </Tooltip>
+      ))}
+    </aside>
+  );
+}
+
+export function Sidebar({ collapsed, onExpand, onCollapse }: { collapsed?: boolean; onExpand?: () => void; onCollapse?: () => void } = {}) {
+  if (collapsed && onExpand) return <SidebarRail onExpand={onExpand} />;
+  return <SidebarFull onCollapse={onCollapse} />;
+}
+
+function SidebarFull({ onCollapse }: { onCollapse?: () => void }) {
   const view = useWorkspace((s) => s.sidebarView);
   const setView = useWorkspace((s) => s.setSidebarView);
   const [filter, setFilter] = React.useState("");
 
   return (
-    <aside className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground" aria-label="Sidebar">
-      <div className="flex items-center gap-0.5 border-b p-1.5" role="tablist" aria-label="Sidebar sections">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            role="tab"
-            aria-selected={view === v.id}
-            type="button"
-            onClick={() => setView(v.id)}
-            className={cn(
-              "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
-              view === v.id ? "bg-background text-foreground shadow-xs dark:bg-sidebar-accent" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <v.icon className="size-3.5" />
-            <span className="truncate">{v.label}</span>
-          </button>
-        ))}
+    <aside className="@container flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground" aria-label="Sidebar">
+      <div className="flex items-center gap-0.5 border-b p-1.5">
+        {/* tabs shrink rather than overflow: when the sidebar is narrow, the inactive ones show only their icon */}
+        <div className="flex min-w-0 flex-1 items-center gap-0.5" role="tablist" aria-label="Sidebar sections">
+          {VIEWS.map((v) => {
+            const selected = view === v.id;
+            return (
+              <button
+                key={v.id}
+                role="tab"
+                aria-selected={selected}
+                aria-label={v.label}
+                title={v.label}
+                type="button"
+                onClick={() => setView(v.id)}
+                className={cn(
+                  "flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
+                  selected
+                    ? "flex-[1_1_auto] bg-background text-foreground shadow-xs dark:bg-sidebar-accent"
+                    : "shrink-0 text-muted-foreground hover:text-foreground @[340px]:flex-[1_1_auto] @[340px]:shrink",
+                )}
+              >
+                <v.icon className="size-3.5 shrink-0" />
+                <span className={cn("truncate", !selected && "hidden @[340px]:inline")}>{v.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        {onCollapse && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="icon-xs" variant="ghost" aria-label="Collapse sidebar" onClick={onCollapse} className="shrink-0 text-muted-foreground">
+                <PanelLeftClose />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Collapse sidebar · Ctrl+B</TooltipContent>
+          </Tooltip>
+        )}
       </div>
       <div className="p-2">
         <div className="relative">

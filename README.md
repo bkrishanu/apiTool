@@ -42,7 +42,8 @@
 - **Headers** table with autocomplete and bulk edit. **Inherited collection headers are editable per request**: change a value or untick a header for that request only (the collection keeps its value), and reset with one click.
 - Params, headers and variable tables have **resizable columns** (drag a column edge; double-click to reset). Widths are remembered.
 - **Generate values**: every param, header, form field and variable row has a ✨ *Generate* menu for that row, and the JSON body has a *Generate* button where you pick the attribute (the one under the cursor is preselected). Choose:
-  - **UTC time** as `YYYY-MM-DDTHH:MM:SSZ`, **epoch** in seconds or milliseconds, or a **UUID**;
+  - a **date-time**: UTC as `YYYY-MM-DDTHH:MM:SSZ`, or, after picking a **Time zone** in the same menu, that zone's time with its offset (`2026-12-05T20:00:00+05:30`). The zone is remembered;
+  - **epoch** in seconds or milliseconds, or a **UUID**;
   - either a **fixed value** made now, or a `{{$variable}}` that makes a **new value on every send**.
 - **Authorization**:
   - No auth, Bearer token, Basic, API key (header or query), and OAuth 2.0 client credentials.
@@ -50,7 +51,8 @@
   - Auth is inherited from the folder or collection, and the UI shows where it comes from.
 - **Body**: none, raw (JSON / text / XML / HTML / JS, with a JSON *Beautify* button), form-data (text and files), x-www-form-urlencoded, and binary.
 - **Capture**: copy a value from a response (JSON path, header, or status) into a variable. Use it to chain requests, for example to store an access token or a new resource id.
-- **Copy as cURL**, three ways: values resolved, secrets kept as `{{vars}}`, or all `{{vars}}`. **Import from cURL** with a dialog (give it a name and, optionally, save it straight into a collection or folder; long commands scroll inside the dialog), or paste a command straight into the URL bar.
+- **Copy as cURL**, three ways: values resolved, secrets kept as `{{vars}}`, or all `{{vars}}`. **Import from cURL** on the Import dialog's *cURL command* tab (a command pasted on its first tab switches there automatically). Give it a name and, optionally, save it straight into a collection or folder. Long commands scroll inside the dialog. You can also paste a command straight into the URL bar.
+- **One Import, one New environment.** *New → Import…* (also in `Ctrl/⌘+K`) takes files, URLs, pasted JSON, OpenAPI, Postman, environments, workspace backups and cURL. *New environment…* (in the *New* menu, the environment switcher, the sidebar's **+** and `Ctrl/⌘+K`) opens one dialog: **Blank**, **AEP template** or **Import**.
 - **Code snippets** for cURL, JavaScript `fetch`, Node.js `axios`, Python `requests`, Java `HttpClient`, Go `net/http` and PowerShell.
 
 **Responses**
@@ -88,6 +90,7 @@
 **Look & feel**
 - Clean, dense, professional UI with light / dark / system themes and a teal accent.
 - Resizable panes, keyboard-first, and accessible (Radix primitives, focus states, ARIA labels).
+- The sidebar **collapses to an icon rail** (its collapse button, `Ctrl/⌘+B`, or drag it narrow) instead of disappearing. Click a rail icon to reopen it on that section. When it is narrow, inactive section tabs show only their icon, so none is pushed out of view.
 - Responsive: on phones the sidebar becomes a drawer and the panes stack.
 
 ## Tech stack
@@ -227,7 +230,7 @@ You can also **import the values from JSON**: open the environment and click *Im
 Variables named like `*SECRET*`, `*TOKEN*` or `*PASSWORD*` are marked secret automatically. Postman environment exports and Ferry environment exports work too. A ready-made template is at [`public/aep/aep-environment.json`](public/aep/aep-environment.json).
 
 ### Several projects or orgs?
-Create one environment per Developer Console project: **Active environment → New AEP environment (from template)**, or **Environments → + → AEP environment (from template)** in the sidebar. Each environment has its own `CLIENT_ID` / `CLIENT_SECRET` / `IMS_ORG` / `SANDBOX_NAME`.
+Create one environment per Developer Console project: **New environment… → AEP template** (from the environment switcher, the *New* menu or the sidebar's **+**). Each environment has its own `CLIENT_ID` / `CLIENT_SECRET` / `IMS_ORG` / `SANDBOX_NAME`.
 
 When a token is generated, either automatically on send or with *Get access token* / *Get new token*, it is saved to `{{ACCESS_TOKEN}}` in **the environment that was active when the request started**, even if you switch environments while it is in flight. Switching back reuses that project's cached token until it nears expiry.
 
@@ -247,7 +250,7 @@ The AEP library is **yours to edit**: change params, headers, bodies, auth, fold
 - Use `{{NAME}}` anywhere: URL, params, path variables, headers, auth fields and bodies. Typing `{{` opens autocomplete, and hovering a variable shows its value and scope.
 - **Precedence:** active environment → collection variables → globals.
 - **Colours** show where each variable comes from: environment (blue), collection (orange), global (green). The variable dialogs carry the same colour.
-- **Dynamic variables** (a new value on every send): `{{$utcTimestamp}}` (`YYYY-MM-DDTHH:MM:SSZ`), `{{$isoTimestamp}}` (with milliseconds), `{{$timestamp}}` / `{{$epoch}}` (epoch seconds), `{{$epochMs}}`, `{{$guid}}` / `{{$randomUUID}}`, `{{$randomInt}}`. The *Generate* menus insert these for you.
+- **Dynamic variables** (a new value on every send): `{{$utcTimestamp}}` (`YYYY-MM-DDTHH:MM:SSZ`), `{{$datetime:Asia/Kolkata}}` (that zone's time with its offset, for any IANA zone), `{{$isoTimestamp}}` (with milliseconds), `{{$timestamp}}` / `{{$epoch}}` (epoch seconds), `{{$epochMs}}`, `{{$guid}}` / `{{$randomUUID}}`, `{{$randomInt}}`. The *Generate* menus insert these for you.
 - **Secrets** are masked on screen, can be left out of exports, and can stay as `{{NAME}}` in copied cURL commands.
 - **Import formats** (auto-detected):
   - flat object `{"KEY": "value"}`

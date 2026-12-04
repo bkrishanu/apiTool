@@ -145,10 +145,13 @@ test("a long cURL command keeps the dialog usable and can be saved with a name",
     `  --data-raw '${longBody}'`,
   ].join(" \\\n");
 
+  // one Import for everything: a cURL command pasted on its first tab switches to the cURL tab
   await page.getByRole("button", { name: /New/ }).first().click();
-  await page.getByRole("menuitem", { name: /Import cURL/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Import from cURL" });
-  await dialog.getByLabel("cURL command").fill(curl);
+  await page.getByRole("menuitem", { name: /^Import/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Import" });
+  await dialog.locator("textarea").fill(curl);
+  await expect(dialog.getByRole("tab", { name: "cURL command" })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByLabel("cURL command")).toHaveValue(curl);
   await expect(dialog.locator("[data-curl-preview]")).toContainText("https://api.example.com/v1/bulk?source=cli");
 
   await dialog.getByLabel("Request name").fill("Bulk upload");
@@ -166,6 +169,91 @@ test("a long cURL command keeps the dialog usable and can be saved with a name",
       .getByRole("treeitem", { name: /Bulk upload/ }),
   ).toBeVisible();
   await expect(page.getByLabel("Request name")).toHaveValue("Bulk upload");
+});
+
+test("generated date-times follow the time zone chosen in the same Generate menu", async ({ page }) => {
+  await freshWorkspace(page);
+  await page.keyboard.press("Alt+t");
+  await page.getByLabel("Request URL").fill("https://api.example.com/events?ts=x&at=y");
+
+  await page.getByRole("button", { name: "Generate value for ts" }).click();
+  await page.getByRole("menuitem", { name: /^Time zone/ }).hover();
+  await page.getByRole("menuitemradio", { name: /^Asia\/Kathmandu/ }).click();
+  // the menu stays open and its date-time items now use that zone
+  await page
+    .getByRole("menuitem", { name: /^Time \(Asia\/Kathmandu\)/ })
+    .first()
+    .click();
+  await expect(page.getByLabel("Request URL")).toHaveValue(/ts=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:45&at=y$/);
+
+  // remembered: the next menu offers a dynamic variable for the same zone
+  await page.getByRole("button", { name: "Generate value for at" }).click();
+  await page.getByRole("menuitem", { name: /\{\{\$datetime:Asia\/Kathmandu\}\}/ }).click();
+  await expect(page.getByLabel("Request URL")).toHaveValue(/at=\{\{\$datetime:Asia\/Kathmandu\}\}$/);
+
+  // the body generator shares the setting, and can switch back to UTC
+  await page.getByRole("tab", { name: /^Body/ }).click();
+  await page.getByText("raw", { exact: true }).click();
+  await page.locator(".cm-content").fill('{"timestamp": ""}');
+  await page.getByRole("button", { name: "Generate a value for a body attribute" }).click();
+  await page.getByRole("option", { name: /timestamp/ }).click();
+  await expect(page.getByRole("combobox", { name: "Time zone" })).toContainText("Asia/Kathmandu");
+  await page.getByRole("button", { name: "Time (Asia/Kathmandu)" }).click();
+  await expect(page.locator(".cm-content")).toContainText(/"timestamp": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:45"/);
+  await page.getByRole("button", { name: "Generate a value for a body attribute" }).click();
+  await page.getByRole("option", { name: /timestamp/ }).click();
+  await page.getByRole("combobox", { name: "Time zone" }).click();
+  await page.getByRole("option", { name: "UTC", exact: true }).click();
+  await page.getByRole("button", { name: "UTC time" }).click();
+  await expect(page.locator(".cm-content")).toContainText(/"timestamp": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/);
+});
+
+test("one place to create environments and one Import", async ({ page }) => {
+  await freshWorkspace(page);
+  // the environment switcher offers a single "New environment…" (no separate AEP / JSON items)
+  await page.getByRole("button", { name: "Active environment" }).click();
+  await expect(page.getByRole("menuitem", { name: /AEP environment|Import from JSON/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // the sidebar's + opens the same dialog, which also leads to Import
+  await page.getByRole("tab", { name: "Environments" }).click();
+  await sidebar(page).getByRole("button", { name: "New environment" }).click();
+  const create = page.getByRole("dialog", { name: "New environment" });
+  await create.getByText("Import", { exact: true }).click();
+  await create.getByRole("button", { name: "Continue" }).click();
+  const imp = page.getByRole("dialog", { name: "Import" });
+  await imp.locator("textarea").fill(JSON.stringify({ HOST: "api.example.com" }));
+  await imp.getByLabel("Environment name").fill("From JSON");
+  await imp.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Active environment" })).toContainText("From JSON");
+  // the request editor's cURL menu only copies; importing lives in Import
+  await page.keyboard.press("Alt+t");
+  await page.getByRole("button", { name: /cURL/ }).click();
+  await expect(page.getByRole("menuitem", { name: /Import/ })).toHaveCount(0);
+});
+
+test("the sidebar shrinks its tabs to icons and collapses to a rail instead of hiding", async ({ page }) => {
+  await freshWorkspace(page);
+  const handle = page.locator("[data-separator]").first();
+  const box = (await handle.boundingBox())!;
+  // drag the sidebar to its narrowest: every section stays reachable
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(250, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  for (const name of ["Collections", "Environments", "History"]) await expect(sidebar(page).getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
+  await sidebar(page).getByRole("tab", { name: "History" }).click();
+  await expect(sidebar(page).getByText("Requests you send appear here.")).toBeVisible();
+
+  // collapse: a rail of section icons remains, and each one reopens the sidebar on its section
+  await sidebar(page).getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(page.locator("[data-sidebar-rail]")).toBeVisible();
+  await sidebar(page).getByRole("button", { name: "Environments" }).click();
+  await expect(sidebar(page).getByRole("tab", { name: "Environments" })).toHaveAttribute("aria-selected", "true");
+  // Ctrl+B toggles between the two
+  await page.keyboard.press("Control+b");
+  await expect(page.locator("[data-sidebar-rail]")).toBeVisible();
+  await page.keyboard.press("Control+b");
+  await expect(page.locator("[data-sidebar-rail]")).toHaveCount(0);
 });
 
 test("the Sandbox switcher and Tools menu are gone; the DLZ collection is in the library", async ({ page }) => {

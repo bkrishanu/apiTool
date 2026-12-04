@@ -234,4 +234,6 @@ export interface Settings {
   timeoutMs: number;
   followRedirects: boolean;
   layout: "stacked" | "side-by-side";
+  /** IANA time zone for generated date-times ("UTC" by default). */
+  generateTimeZone: string;
 }
