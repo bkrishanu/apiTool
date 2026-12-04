@@ -429,6 +429,9 @@ export function CollectionNode({
             setExpanded(collection.id, !expanded);
             if (!expanded) onExpand?.();
           }}
+          // load a library collection on hover/focus so its menu opens at full size in the right place
+          onPointerEnter={placeholder ? onExpand : undefined}
+          onFocus={placeholder ? onExpand : undefined}
           {...drop.handlers}
         >
           <ChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />

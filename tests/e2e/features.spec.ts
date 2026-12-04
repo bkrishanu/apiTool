@@ -241,3 +241,22 @@ test("the menu of an unopened AEP library collection loads it and offers editing
   await expect(page.getByRole("menuitem", { name: "Add request" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Reset to default" })).toHaveAttribute("data-disabled", "");
 });
+
+test("the menu of a library collection near the bottom of the window fits on screen", async ({ page }) => {
+  await freshWorkspace(page);
+  // like a deployed site: library files take a moment to arrive
+  await page.route("**/aep/schema-registry.json", async (route) => {
+    await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  const tree = page.getByRole("complementary", { name: "Sidebar" }).getByRole("tree", { name: "Schema Registry API" });
+  await tree.getByRole("treeitem").first().hover();
+  await page.waitForTimeout(1200); // the time it takes to move to the ⋯ button
+  await tree.getByRole("button", { name: "Actions for Schema Registry API" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Reset to default" })).toBeVisible();
+  const box = (await menu.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  // every item is shown without scrolling inside the menu
+  expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+});
