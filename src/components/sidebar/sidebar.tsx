@@ -145,7 +145,9 @@ function CollectionsPanel({ filter }: { filter: string }) {
                     headers: [],
                     variables: [],
                     items: [],
+                    // placeholder until the collection loads (then it is editable like the rest of the library)
                     readOnly: true,
+                    library: true,
                     createdAt: 0,
                     updatedAt: 0,
                   }}

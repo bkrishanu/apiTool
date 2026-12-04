@@ -435,7 +435,7 @@ export function CollectionNode({
               edited
             </span>
           )}
-          {readOnly && <Lock className="size-3 shrink-0 text-muted-foreground/70" />}
+          {readOnly && !library && <Lock className="size-3 shrink-0 text-muted-foreground/70" />}
           <MoreButton items={menu} label={`Actions for ${collection.name}`} />
         </TreeRow>
       </RowMenu>
