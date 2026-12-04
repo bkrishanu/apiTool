@@ -158,6 +158,8 @@ The user picked: **AEP helpers**, **code snippets + OpenAPI import**, **collecti
 
 ## D17 — AEP helpers
 
+> **Superseded by D30 (2026-12-05):** the sandbox switcher, the Tools menu, the Query Service editor and the schema browser were removed at the user's request. The token indicator remains, generalised to any token.
+
 - **Placement:** Sandbox switcher and token indicator in the top bar (visible when the active environment has `CLIENT_ID` and `IMS_ORG`; hidden below tablet width). A **Tools** menu holds the Query Service editor, the schema browser and "New AEP environment".
 - **Sandbox listing:** Uses `GET /data/foundation/sandbox-management/` (sandboxes available to the credential) and falls back to the admin listing. Results are cached per environment and credential. You can also type a sandbox name directly.
 - **Query Service:** Adobe's REST API cannot return rows for batch SELECT queries; rows are only available over the PostgreSQL wire protocol. So the editor offers:
@@ -262,3 +264,72 @@ The user wants every person to set their own password and see their collections,
 - **UI:** the copy stays in the AEP library section and is marked *edited*. **Reset to default** removes it: clean tabs show the default again, and tabs with unsaved edits stay open. **Duplicate** copies a collection into *My collections*.
 - **Trade-off:** an edited collection doesn't pick up later updates to Ferry's bundled library until it is reset.
 - **Path variables** have no enable checkbox, because they are always applied. An empty one shows a warning, since it can silently reach a different endpoint.
+
+---
+
+## 2026-12-05 — Round 4: feedback from using the live deployment
+
+The user asked for: environment colours with an indicator, generated UTC / epoch / UUID values for a chosen attribute, per-scope variable colours, a clearer Save state, resizable table columns, editable inherited headers, a fix for the long-cURL import (plus naming and saving it into a collection), token timers that appear immediately (including for an SFMC token), removing the Sandbox and Tools options, and a Data Landing Zone collection.
+
+## D28 — Environment colours
+
+- **Decision:** an environment can have one of nine named colours (`Environment.color`, a key into `src/lib/env-colors.ts`). While it is active, a 3 px strip in that colour runs across the top of the window and the environment switcher is tinted. The colour is set from the environment dialog (*Colour*) or the sidebar's ⋯ menu, and travels with export, workspace backup, duplicate and sync.
+- **Alternatives:** free-form colour picker; colouring the whole top bar.
+- **Why:** named colours keep contrast acceptable in light and dark themes. A strip plus a tinted switcher is visible from anywhere without overwhelming the UI — the common "red = production" convention.
+
+## D29 — Variable colours by scope
+
+- **Decision:** `VarEntry` now records its `kind` (environment / collection / global / data), and highlighting uses it: environment blue, collection orange, global green; dynamic stays purple and unresolved red. The same colours mark the variable dialogs (left border and a scope label) and the sidebar's precedence legend.
+- **Why:** the user wanted to tell at a glance where a value comes from. Colouring by the *winning* scope matches what is actually sent.
+
+## D30 — Sandbox switcher and Tools menu removed
+
+- **Decision:** removed the sandbox switcher, the Tools menu, the Query Service editor and the XDM schema browser, with their dialogs, command-palette entries, the `aepCall` / `listSandboxes` helpers and their end-to-end tests. *New AEP environment* stays in the environment switcher and sidebar. Changing sandbox is done through `{{SANDBOX_NAME}}`, or per request by overriding the inherited `x-sandbox-name` header (D33).
+- **Why:** the user asked for these options to be removed. Deleting the code, rather than hiding the buttons, avoids maintaining features nobody can reach.
+
+## D31 — Token timers for any token, shown immediately
+
+- **Problem 1:** AEP's *Get access token* is a plain request with a capture, so the token never entered the token cache, and the timer appeared only after another API call fetched a token through Adobe IMS auth.
+- **Problem 2:** the timer was AEP-only (it needed `CLIENT_ID` and `IMS_ORG` in the environment), so an SFMC token never showed one.
+- **Decision:** a new synced workspace map, `tokenTimers`, holds one timer per (environment, token variable). Timers are recorded when OAuth 2.0 / Adobe IMS auth fetches or reuses a token, and when **any** successful response contains `access_token` (or `accessToken`) and `expires_in`. The variable comes from a capture of `access_token`, if there is one. The top-bar indicator shows for the active environment whenever it has a timer, or when it is an AEP environment. It counts down every 5 seconds, switches to seconds in the last two minutes, and offers *Get new token*, which re-runs the auth fetch or re-sends the saved request.
+- **Staleness:** a timer stores the token's last 8 characters. If the variable no longer ends with them (a token pasted by hand), the timer is hidden.
+- **Alternatives:** decoding JWT `exp` claims (many tokens, SFMC's included, are opaque); requiring OAuth 2.0 auth for every token.
+- **Related fix:** `Ctrl+Enter` in the URL box sent the request twice (the URL box's Enter handler and the global shortcut both fired; the first send was aborted but had already reached the server). For token endpoints that issued two tokens. The URL box now leaves `Ctrl/⌘+Enter` to the global shortcut.
+
+## D32 — Save button shows the request's state
+
+- **Decision:** with unsaved changes, the button is filled (primary) and reads **Save**, with an amber dot. When clean, it is a quiet ghost button reading **Saved** with a green check. A tooltip says which, and the accessible name is "Save" or "Saved".
+- **Why:** the previous outline button only changed its border tint, which users did not notice.
+
+## D33 — Inherited headers can be changed per request
+
+- **Decision:** `RequestItem.headerOverrides` maps a lower-case header name to `{ value?, disabled? }`. In the Headers tab, the inherited table is editable: keys are fixed, values can be edited, and a checkbox turns a header off for this request. Changed rows say so, and can be reset one by one or all together. `prepareRequest` applies the overrides, so sending, cURL and code snippets agree. A request header with the same name still wins, as before.
+- **Alternatives:** copying the header into the request's own headers on edit. That duplicates rows, and can't express "don't send this header".
+- **Why:** the collection keeps its value for every other request, and the change is visible where the header is shown.
+
+## D34 — Generating UTC time, epoch time and UUIDs for a chosen attribute
+
+- **Rows:** every editable key/value row (params, path variables, headers, form fields, x-www-form-urlencoded, variables) has a ✨ menu titled *Generate for `<key>`*, so the target is explicit.
+- **JSON bodies:** a *Generate* button lists every attribute by path (e.g. `events[0].timestamp`) with its current value. The attribute under the editor's cursor is preselected.
+- **Choices:** UTC time as `YYYY-MM-DDTHH:MM:SSZ`, epoch seconds, epoch milliseconds, or a UUID. Each can be a **fixed value made now**, or a dynamic `{{$variable}}` that makes a **new value on every send**. New dynamic variables: `$utcTimestamp`, `$epoch`, `$epochMs`.
+- **Body edits:** a small tolerant JSON scanner (`src/lib/json-locate.ts`) finds the attribute's exact text span and replaces only that, so the user's formatting is kept. Bare `{{vars}}` are accepted as values. Epoch values are written as numbers unless the attribute currently holds a string.
+- **Why:** AEP payloads (streaming ingestion, XDM `_id` / `timestamp`) need fresh ids and times. A fixed value suits one-off tests; a dynamic one suits repeated sends.
+
+## D35 — Resizable table columns and a usable cURL import
+
+- **Columns:** drag the right edge of the key or value column header to resize, and double-click to reset. Widths are kept per table kind (params, headers, variables, body) in `localStorage`, as layout is per device (D24).
+- **cURL import:**
+  - **Cause:** the textarea grew with its content (`field-sizing: content`), so a long command pushed the dialog's buttons off screen.
+  - **Fix:** the dialog has a maximum height with a scrolling middle, and the textarea has a fixed, resizable height.
+  - **New:** a live preview (method, URL, header count), a request name, and *Save to a collection* with the same collection/folder picker as *Save as*.
+
+## D36 — Data Landing Zone collection
+
+- **Checked first:** the library had no DLZ requests; only the DLZ destination's connection spec id appears inside the Destinations collection's description.
+- **Decision:** a hand-written **Data Landing Zone (DLZ) API** collection, with:
+  - a **DLZ Source** folder: landing zone, credentials, refresh, explore, preview, `determineProperties`, create source connection;
+  - a **DLZ Destination** folder: credentials and refresh with `type=dlz_destination`.
+
+  Every request comes from one of the two Experience League pages the user gave, and links to it. The source connection spec id and an example file path are collection variables. *Create a source connection* captures the new id.
+- **Generator:** `scripts/aep-curated.ts` holds hand-written collections, for APIs Adobe documents as tutorials rather than OpenAPI specs. `npm run aep:import -- --curated-only` rebuilds them and Getting Started without downloading every spec, and merges them into `index.json`. Ids are deterministic, like the generated collections.
+- **Not included:** the destination's activation and dataset-export calls. They are generic Flow Service destination calls, documented in separate tutorials and already in the Flow Service – Destinations collection.

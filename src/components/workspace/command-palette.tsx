@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useTheme } from "next-themes";
-import { Code2, Database, FilePlus, FolderPlus, Keyboard, Layers, Moon, Network, Play, Settings, Terminal, Upload } from "lucide-react";
+import { Code2, FilePlus, FolderPlus, Keyboard, Layers, Moon, Play, Settings, Terminal, Upload } from "lucide-react";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { MethodBadge } from "@/components/common/method-badge";
 import { dialogs } from "@/components/dialogs/dialog-host";
@@ -69,12 +69,6 @@ export function CommandPalette() {
             </CommandItem>
             <CommandItem onSelect={() => run(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"))}>
               <Moon /> Toggle theme
-            </CommandItem>
-            <CommandItem onSelect={() => run(() => dialogs.queryService())}>
-              <Database /> AEP: Query Service editor
-            </CommandItem>
-            <CommandItem onSelect={() => run(() => dialogs.schemaBrowser())}>
-              <Network /> AEP: XDM schema browser
             </CommandItem>
             <CommandItem
               onSelect={() =>

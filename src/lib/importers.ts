@@ -33,6 +33,7 @@ const ferryEnvSchema = z.object({
   ferry: z.literal("environment"),
   environment: z.object({
     name: z.string(),
+    color: z.string().optional(),
     variables: z.array(z.object({ key: z.string(), value: scalar, enabled: z.boolean().optional(), secret: z.boolean().optional() }).passthrough()),
   }),
 });
@@ -71,6 +72,7 @@ function toStr(v: unknown): string {
 
 export interface ParsedEnvironment {
   name?: string;
+  color?: string;
   variables: Variable[];
   format: "ferry" | "postman" | "array" | "object";
   /** Recognised as Adobe Developer Console credentials and mapped to Ferry's AEP variable names. */
@@ -133,6 +135,7 @@ function parseEnvironmentFormats(text: string): ParsedEnvironment {
   if (ferry.success) {
     return {
       name: ferry.data.environment.name,
+      ...(ferry.data.environment.color ? { color: ferry.data.environment.color } : {}),
       format: "ferry",
       variables: ferry.data.environment.variables.map((v) => variable(v.key, toStr(v.value), !!v.secret, v.enabled ?? true)),
     };
@@ -178,6 +181,7 @@ export function exportEnvironment(env: Environment, opts: { stripSecrets: boolea
     version: FERRY_FORMAT_VERSION,
     environment: {
       name: env.name,
+      ...(env.color ? { color: env.color } : {}),
       variables: env.variables.map((v) => ({
         key: v.key,
         value: v.secret && opts.stripSecrets ? "" : v.value,
@@ -466,12 +470,13 @@ export function parseWorkspaceJson(text: string): { collections: Collection[]; e
   if (data.ferry !== "workspace") throw new ImportError("Not a Ferry workspace backup.");
   return {
     collections: (data.collections ?? []).map((c) => parseCollectionJson(JSON.stringify({ ferry: "collection", collection: c })).collection),
-    environments: (data.environments ?? []).map((e) =>
-      newEnvironment(
+    environments: (data.environments ?? []).map((e) => ({
+      ...newEnvironment(
         e.name,
         e.variables.map((v) => ({ ...v, id: newId() })),
       ),
-    ),
+      ...(e.color ? { color: e.color } : {}),
+    })),
     globals: (data.globals ?? []).map((v) => ({ ...v, id: newId() })),
   };
 }

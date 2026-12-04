@@ -84,6 +84,15 @@
       "docsUrl": "https://developer.adobe.com/experience-platform-apis/references/data-hygiene/"
     },
     {
+      "id": "aep-data-landing-zone",
+      "slug": "data-landing-zone",
+      "name": "Data Landing Zone (DLZ) API",
+      "description": "Data Landing Zone is the cloud storage (Azure Blob or Amazon S3) that Experience Platform provisions for you.\n- **DLZ Source** — retrieve the landing zone and its credentials, explore and preview files, and create a source connection (Flow Service API).\n- **DLZ Destination** — retrieve or refresh the credentials of the destination container that audiences and datasets are exported to.\n\nSet `{{DLZ_FILE_PATH}}` (collection variable) to a file from *Explore landing zone file structure*. Files are deleted automatically after seven days.\n\nSources:\n- [Connect Data Landing Zone to Experience Platform using the Flow Service API](https://experienceleague.adobe.com/en/docs/experience-platform/sources/api-tutorials/create/cloud-storage/data-landing-zone)\n- [Data Landing Zone destination](https://experienceleague.adobe.com/en/docs/experience-platform/destinations/catalog/cloud-storage/data-landing-zone)",
+      "requestCount": 9,
+      "file": "data-landing-zone.json",
+      "docsUrl": "https://experienceleague.adobe.com/en/docs/experience-platform/sources/api-tutorials/create/cloud-storage/data-landing-zone"
+    },
+    {
       "id": "aep-data-prep",
       "slug": "data-prep",
       "name": "Data Prep API",

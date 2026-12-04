@@ -11,6 +11,9 @@
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-geist-sans);
   --color-method-get: var(--method-get);
+  --color-var-env: var(--var-env);
+  --color-var-collection: var(--var-collection);
+  --color-var-global: var(--var-global);
   --color-method-post: var(--method-post);
   --color-method-put: var(--method-put);
   --color-method-patch: var(--method-patch);
@@ -57,6 +60,9 @@
 }
 
 :root {
+  --var-env: oklch(0.52 0.17 255);
+  --var-collection: oklch(0.58 0.16 55);
+  --var-global: oklch(0.52 0.14 150);
   --method-get: oklch(0.55 0.15 150);
   --method-post: oklch(0.6 0.15 70);
   --method-put: oklch(0.55 0.15 250);
@@ -100,6 +106,9 @@
 }
 
 .dark {
+  --var-env: oklch(0.74 0.14 255);
+  --var-collection: oklch(0.78 0.14 65);
+  --var-global: oklch(0.76 0.15 150);
   --method-get: oklch(0.75 0.15 150);
   --method-post: oklch(0.8 0.14 80);
   --method-put: oklch(0.74 0.13 250);
@@ -179,6 +188,19 @@
 .var-token[data-state="resolved"] {
   color: var(--primary);
   background: color-mix(in oklch, var(--primary) 14%, transparent);
+}
+/* resolved variables are coloured by where they are defined */
+.var-token[data-state="environment"] {
+  color: var(--var-env);
+  background: color-mix(in oklch, var(--var-env) 14%, transparent);
+}
+.var-token[data-state="collection"] {
+  color: var(--var-collection);
+  background: color-mix(in oklch, var(--var-collection) 16%, transparent);
+}
+.var-token[data-state="global"] {
+  color: var(--var-global);
+  background: color-mix(in oklch, var(--var-global) 14%, transparent);
 }
 .var-token[data-state="unresolved"] {
   color: var(--destructive);

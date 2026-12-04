@@ -60,7 +60,8 @@ export function UrlBar({
           placeholder="Enter a URL, e.g. {{PLATFORM_GATEWAY}}/data/foundation/catalog/dataSets — or paste a cURL command"
           aria-label="Request URL"
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            // Ctrl/⌘+Enter is the global send shortcut; handling it here too sent the request twice
+            if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               onSend();
             }

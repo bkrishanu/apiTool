@@ -3,7 +3,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Floating, type FloatingAnchor } from "./floating";
-import { DYNAMIC_VARIABLES, findVariables, interpolate, isDynamic, maskValue, type VarMap } from "@/lib/variables";
+import { DYNAMIC_VARIABLES, findVariables, interpolate, isDynamic, maskValue, varState, type VarMap } from "@/lib/variables";
 
 type BaseProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "size">;
 
@@ -184,7 +184,7 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
                 let last = 0;
                 matches.forEach((m, i) => {
                   if (m.start > last) out.push(value.slice(last, m.start));
-                  const state = isDynamic(m.name) ? "dynamic" : vars.has(m.name) ? "resolved" : "unresolved";
+                  const state = varState(m.name, vars);
                   out.push(
                     <span key={i} className="var-token" data-state={state}>
                       {value.slice(m.start, m.end)}
@@ -261,7 +261,10 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
               <div className="mt-0.5 break-all font-mono text-foreground/80">
                 {entry.secret ? maskValue(entry.value) : entry.value || <em className="text-muted-foreground">empty</em>}
               </div>
-              <div className="mt-0.5 text-muted-foreground">{entry.scope}</div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-muted-foreground">
+                <span className="var-token size-2 rounded-full p-0!" data-state={entry.kind} style={{ background: "currentColor" }} />
+                {entry.scope}
+              </div>
             </>
           ) : (
             <div className="text-destructive">Not defined in the active environment, collection or globals</div>
@@ -310,7 +313,7 @@ export function ResolvedValue({ value, vars, className }: { value: string; vars:
   let last = 0;
   matches.forEach((m, i) => {
     if (m.start > last) parts.push(value.slice(last, m.start));
-    const state = isDynamic(m.name) ? "dynamic" : vars.has(m.name) ? "resolved" : "unresolved";
+    const state = varState(m.name, vars);
     parts.push(
       <span key={i} className="var-token" data-state={state}>
         {value.slice(m.start, m.end)}

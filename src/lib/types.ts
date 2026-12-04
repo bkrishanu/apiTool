@@ -86,6 +86,11 @@ export interface Capture {
   scope: VariableScope;
 }
 
+export interface HeaderOverride {
+  value?: string;
+  disabled?: boolean;
+}
+
 export interface RequestItem {
   kind: "request";
   id: string;
@@ -96,6 +101,11 @@ export interface RequestItem {
   params: KeyValue[];
   pathVariables: KeyValue[];
   headers: KeyValue[];
+  /**
+   * Changes to headers inherited from the collection, for this request only, keyed by lower-case
+   * header name: a different value, or `disabled` to not send it.
+   */
+  headerOverrides?: Record<string, HeaderOverride>;
   auth: AuthConfig;
   body: RequestBody;
   captures: Capture[];
@@ -143,11 +153,32 @@ export interface Environment {
   id: string;
   name: string;
   variables: Variable[];
+  /** Key from ENV_COLORS (src/lib/env-colors.ts); shown in the top bar while the environment is active. */
+  color?: string;
 }
 
 export interface TokenCacheEntry {
   accessToken: string;
   expiresAt: number;
+}
+
+/**
+ * An access token obtained for an environment, so the top bar can count down to its expiry.
+ * Recorded for tokens fetched by OAuth 2.0 / Adobe IMS auth and for any response that returns
+ * `access_token` + `expires_in` (e.g. a "Get token" request with a capture).
+ */
+export interface TokenTimer {
+  environmentId: string | null;
+  /** Variable the token was saved to, when known. */
+  variable?: string;
+  /** Last 8 characters of the token: if the variable no longer ends with them, the timer is stale. */
+  tail: string;
+  obtainedAt: number;
+  expiresAt: number;
+  /** What produced it, e.g. the request name or "OAuth 2.0". */
+  label: string;
+  /** How "Get new token" renews it: re-send the saved request, or re-run the auth's token fetch. */
+  renew?: { kind: "request"; collectionId: string; requestId: string } | { kind: "auth"; auth: AuthConfig; collectionId?: string };
 }
 
 export interface OpenTab {

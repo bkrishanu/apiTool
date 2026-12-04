@@ -97,6 +97,7 @@ export function CollectionDialog({ id, onClose }: { id: string; onClose: () => v
             <TabsContent value="headers" className="mt-0 flex flex-col gap-2">
               <p className="text-xs text-muted-foreground">Sent with every request in this collection. A request header with the same name wins.</p>
               <KeyValueTable
+                columnsId="headers"
                 rows={col.headers}
                 vars={vars}
                 keySuggestions={COMMON_HEADERS}
@@ -105,11 +106,18 @@ export function CollectionDialog({ id, onClose }: { id: string; onClose: () => v
               />
             </TabsContent>
             <TabsContent value="variables" className="mt-0 flex flex-col gap-2">
-              <p className="text-xs text-muted-foreground">Collection variables are overridden by the active environment’s variables with the same name.</p>
+              <p className="text-xs text-muted-foreground">
+                <span className="var-token font-medium" data-state="collection">
+                  Collection variables
+                </span>{" "}
+                are overridden by the active environment’s variables with the same name.
+              </p>
               <KeyValueTable
                 rows={col.variables}
                 vars={vars}
                 secrets
+                columnsId="variables"
+                accent="collection"
                 readOnly={ro}
                 onChange={ro ? undefined : (variables) => update(id, { variables })}
                 emptyHint="No collection variables."

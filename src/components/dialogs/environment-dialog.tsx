@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { KeyValueTable } from "@/components/common/kv-table";
+import { EnvColorPicker } from "@/components/common/env-color";
 import { downloadJson, slugify } from "@/lib/download";
 import { exportEnvironment } from "@/lib/importers";
 import { buildVarMap } from "@/lib/variables";
@@ -55,6 +56,10 @@ export function EnvironmentDialog({ id, onClose }: { id: string; onClose: () => 
                 aria-label="Environment name"
               />
             )}
+            <span className="var-token text-[11px] font-medium" data-state={isGlobals ? "global" : "environment"}>
+              {isGlobals ? "global scope" : "environment scope"}
+            </span>
+            {!isGlobals && <EnvColorPicker value={env!.color} onChange={(color) => updateEnvironment(id, { color })} />}
             {!isGlobals && activeId === id && (
               <span className="flex items-center gap-1 text-xs font-normal text-success">
                 <CheckCircle2 className="size-3.5" /> Active
@@ -74,6 +79,8 @@ export function EnvironmentDialog({ id, onClose }: { id: string; onClose: () => 
             onChange={setVariables}
             vars={vars}
             secrets
+            columnsId="variables"
+            accent={isGlobals ? "global" : "environment"}
             descriptions={variables.some((v) => v.description)}
             keyPlaceholder="Variable"
             valuePlaceholder="Value"

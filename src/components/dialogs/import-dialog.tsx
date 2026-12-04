@@ -136,6 +136,7 @@ export function ImportDialog({
         const env = parseEnvironmentJson(text);
         if (envTarget === "new") {
           const id = ws.createEnvironment(envName.trim() || env.name || fileName?.replace(/\.json$/i, "") || "Imported environment", env.variables);
+          if (env.color) ws.updateEnvironment(id, { color: env.color });
           ws.setActiveEnvironment(id);
           toast.success(`Created environment with ${env.variables.length} variables`);
         } else if (envTarget === "globals") {

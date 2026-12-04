@@ -17,7 +17,9 @@ import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FerryLogo } from "@/components/common/ferry-logo";
 import { dialogs } from "@/components/dialogs/dialog-host";
-import { AepBar } from "@/components/aep/aep-bar";
+import { TokenIndicator } from "./token-indicator";
+import { EnvColorDot } from "@/components/common/env-color";
+import { envColorValue } from "@/lib/env-colors";
 import { AccountMenu } from "@/components/account/account-menu";
 import { createAepEnvironment } from "@/lib/aep-client";
 import { useRuntime } from "@/store/runtime";
@@ -28,13 +30,24 @@ export function EnvironmentSwitcher() {
   const activeId = useWorkspace((s) => s.activeEnvironmentId);
   const setActive = useWorkspace((s) => s.setActiveEnvironment);
   const active = environments.find((e) => e.id === activeId);
+  const color = envColorValue(active?.color);
   return (
     <div className="flex items-center">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="max-w-56 rounded-r-none" data-env-switcher aria-label="Active environment">
-            <Layers className="text-muted-foreground" />
-            <span className="truncate">{active?.name ?? "No environment"}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-w-56 rounded-r-none"
+            data-env-switcher
+            data-env-color={active?.color}
+            aria-label="Active environment"
+            style={color ? { borderColor: color, background: `color-mix(in oklch, ${color} 14%, transparent)` } : undefined}
+          >
+            {active?.color ? <EnvColorDot color={active.color} /> : <Layers className="text-muted-foreground" />}
+            <span className="truncate" style={color ? { color } : undefined}>
+              {active?.name ?? "No environment"}
+            </span>
             <ChevronDown className="size-3 text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
@@ -44,6 +57,7 @@ export function EnvironmentSwitcher() {
             <DropdownMenuRadioItem value="none">No environment</DropdownMenuRadioItem>
             {environments.map((e) => (
               <DropdownMenuRadioItem key={e.id} value={e.id}>
+                <EnvColorDot color={e.color} />
                 <span className="truncate">{e.name}</span>
               </DropdownMenuRadioItem>
             ))}
@@ -84,6 +98,7 @@ export function EnvironmentSwitcher() {
             variant="outline"
             size="icon-sm"
             className="-ml-px size-8 rounded-l-none"
+            style={color ? { borderColor: color } : undefined}
             aria-label="View environment variables"
             disabled={!active}
             onClick={() => active && dialogs.environment(active.id)}
@@ -102,9 +117,12 @@ export function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const setCommandOpen = useRuntime((s) => s.setCommandOpen);
   const newTab = useWorkspace((s) => s.newTab);
   const sendMode = useWorkspace((s) => s.settings.sendMode);
+  const envColor = useWorkspace((s) => envColorValue(s.environments.find((e) => e.id === s.activeEnvironmentId)?.color));
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-2 sm:px-3">
+    <header className="relative flex h-12 shrink-0 items-center gap-2 border-b bg-background px-2 sm:px-3">
+      {/* the active environment's colour across the top of the window, e.g. red for production */}
+      {envColor && <div aria-hidden data-env-strip className="absolute inset-x-0 top-0 h-[3px]" style={{ background: envColor }} />}
       <Button size="icon-sm" variant="ghost" aria-label="Toggle sidebar" onClick={onToggleSidebar}>
         <Menu />
       </Button>
@@ -165,7 +183,7 @@ export function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
             <TooltipContent>Requests are sent straight from your browser (CORS applies). Change in Settings.</TooltipContent>
           </Tooltip>
         )}
-        <AepBar />
+        <TokenIndicator />
         <EnvironmentSwitcher />
         <Tooltip>
           <TooltipTrigger asChild>

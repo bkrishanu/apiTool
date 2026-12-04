@@ -16,17 +16,33 @@ export function findVariables(input: string): VarMatch[] {
   return out;
 }
 
+/** Where a variable is defined; drives its colour in the editor. */
+export type VarKind = "environment" | "collection" | "global" | "data";
+
 export interface VarEntry {
   value: string;
   secret: boolean;
+  /** Human-readable scope, e.g. "Environment · AEP". */
   scope: string;
+  kind: VarKind;
 }
 
 export type VarMap = Map<string, VarEntry>;
 
 export interface VarLayer {
   scope: string;
+  /** Defaults to the kind named at the start of `scope` ("Environment …", "Collection", "Global", "Data"). */
+  kind?: VarKind;
   variables: Variable[] | undefined;
+}
+
+function kindOf(layer: VarLayer): VarKind {
+  if (layer.kind) return layer.kind;
+  const s = layer.scope.toLowerCase();
+  if (s.startsWith("collection")) return "collection";
+  if (s.startsWith("global")) return "global";
+  if (s.startsWith("data")) return "data";
+  return "environment";
 }
 
 /**
@@ -36,19 +52,38 @@ export interface VarLayer {
 export function buildVarMap(layers: VarLayer[]): VarMap {
   const map: VarMap = new Map();
   for (const layer of layers) {
+    const kind = kindOf(layer);
     for (const v of layer.variables ?? []) {
       if (!v.enabled || !v.key) continue;
-      map.set(v.key, { value: v.value, secret: !!v.secret, scope: layer.scope });
+      map.set(v.key, { value: v.value, secret: !!v.secret, scope: layer.scope, kind });
     }
   }
   return map;
 }
 
+/** Current UTC time as YYYY-MM-DDTHH:MM:SSZ (no milliseconds). */
+export function utcNow(date = new Date()): string {
+  return date.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/** Values the "Generate" menus can produce, either fixed now or as a {{$variable}} regenerated on every send. */
+export const GENERATORS = {
+  utc: { label: "UTC time", example: "2026-12-05T14:30:00Z", variable: "$utcTimestamp", make: () => utcNow() },
+  epoch: { label: "Epoch (seconds)", example: "1796481000", variable: "$timestamp", make: () => String(Math.floor(Date.now() / 1000)) },
+  epochMs: { label: "Epoch (milliseconds)", example: "1796481000000", variable: "$epochMs", make: () => String(Date.now()) },
+  uuid: { label: "UUID", example: "3f2b…-…", variable: "$randomUUID", make: () => crypto.randomUUID() },
+} as const;
+export type GeneratorKind = keyof typeof GENERATORS;
+export const GENERATOR_KINDS = Object.keys(GENERATORS) as GeneratorKind[];
+
 const DYNAMIC: Record<string, () => string> = {
   $guid: () => crypto.randomUUID(),
   $randomUUID: () => crypto.randomUUID(),
   $timestamp: () => String(Math.floor(Date.now() / 1000)),
+  $epoch: () => String(Math.floor(Date.now() / 1000)),
+  $epochMs: () => String(Date.now()),
   $isoTimestamp: () => new Date().toISOString(),
+  $utcTimestamp: () => utcNow(),
   $randomInt: () => String(Math.floor(Math.random() * 1001)),
 };
 
@@ -76,6 +111,13 @@ export function interpolate(input: string, vars: VarMap, opts: InterpolateOption
     if (depth >= 5) return entry.value;
     return interpolate(entry.value, vars, opts, depth + 1);
   });
+}
+
+/** Highlight state of a {{variable}}: dynamic, unresolved, or the kind of scope that defines it. */
+export function varState(name: string, vars: VarMap | undefined): "dynamic" | "unresolved" | VarKind {
+  if (isDynamic(name)) return "dynamic";
+  const entry = vars?.get(name);
+  return entry ? entry.kind : "unresolved";
 }
 
 export function unresolvedVariables(input: string, vars: VarMap): string[] {

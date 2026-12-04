@@ -14,6 +14,7 @@ import type {
   RequestItem,
   Settings,
   TokenCacheEntry,
+  TokenTimer,
   TreeItem,
   Variable,
   VariableScope,
@@ -32,6 +33,8 @@ export interface WorkspaceState {
   activeTabId: string | null;
   history: HistoryEntry[];
   tokens: Record<string, TokenCacheEntry>;
+  /** Keyed by `${environmentId ?? "none"}|${variable ?? label}`. */
+  tokenTimers: Record<string, TokenTimer>;
   settings: Settings;
   expanded: Record<string, boolean>;
   sidebarView: SidebarView;
@@ -89,6 +92,8 @@ export interface WorkspaceState {
 
   // misc
   setToken: (key: string, entry: TokenCacheEntry | null) => void;
+  recordTokenTimer: (timer: TokenTimer) => void;
+  clearTokenTimer: (key: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   setExpanded: (id: string, open: boolean) => void;
   setSidebarView: (view: SidebarView) => void;
@@ -148,6 +153,7 @@ export const useWorkspace = create<WorkspaceState>()(
       activeTabId: null,
       history: [],
       tokens: {},
+      tokenTimers: {},
       settings: DEFAULT_SETTINGS,
       expanded: {},
       sidebarView: "collections",
@@ -400,15 +406,17 @@ export const useWorkspace = create<WorkspaceState>()(
       deleteEnvironment: (id) =>
         set((s) => ({
           environments: s.environments.filter((e) => e.id !== id),
+          tokenTimers: Object.fromEntries(Object.entries(s.tokenTimers).filter(([, t]) => t.environmentId !== id)),
           activeEnvironmentId: s.activeEnvironmentId === id ? null : s.activeEnvironmentId,
         })),
       duplicateEnvironment: (id) => {
         const src = get().environments.find((e) => e.id === id);
         if (!src) return;
-        get().createEnvironment(
+        const copyId = get().createEnvironment(
           `${src.name} (copy)`,
           src.variables.map((v) => ({ ...v, id: newId() })),
         );
+        if (src.color) get().updateEnvironment(copyId, { color: src.color });
       },
       setActiveEnvironment: (id) => set({ activeEnvironmentId: id }),
       setGlobals: (vars) => set({ globals: vars }),
@@ -452,6 +460,13 @@ export const useWorkspace = create<WorkspaceState>()(
           else delete tokens[key];
           return { tokens };
         }),
+      recordTokenTimer: (timer) => set((s) => ({ tokenTimers: { ...s.tokenTimers, [tokenTimerKey(timer)]: timer } })),
+      clearTokenTimer: (key) =>
+        set((s) => {
+          const tokenTimers = { ...s.tokenTimers };
+          delete tokenTimers[key];
+          return { tokenTimers };
+        }),
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
       setExpanded: (id, open) => set((s) => ({ expanded: { ...s.expanded, [id]: open } })),
       setSidebarView: (view) => set({ sidebarView: view }),
@@ -482,6 +497,7 @@ export const useWorkspace = create<WorkspaceState>()(
         activeTabId: s.activeTabId,
         history: s.history,
         tokens: s.tokens,
+        tokenTimers: s.tokenTimers,
         settings: s.settings,
         expanded: s.expanded,
         sidebarView: s.sidebarView,
@@ -494,6 +510,10 @@ export const useWorkspace = create<WorkspaceState>()(
     },
   ),
 );
+
+export function tokenTimerKey(t: Pick<TokenTimer, "environmentId" | "variable" | "label">): string {
+  return `${t.environmentId ?? "none"}|${t.variable ?? t.label}`;
+}
 
 export function useActiveTab() {
   return useWorkspace((s) => s.tabs.find((t) => t.id === s.activeTabId));

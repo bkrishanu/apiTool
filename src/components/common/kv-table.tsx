@@ -7,9 +7,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ResolvedValue, VarInput } from "./var-input";
+import { GenerateButton } from "./generate-menu";
 import { newId } from "@/lib/id";
 import type { KeyValue, Variable } from "@/lib/types";
-import type { VarMap } from "@/lib/variables";
+import type { VarKind, VarMap } from "@/lib/variables";
 import { cn } from "@/lib/utils";
 
 type Row = KeyValue & Partial<Pick<Variable, "secret">>;
@@ -32,6 +33,75 @@ export interface KeyValueTableProps<T extends Row> {
   bulkEdit?: boolean;
   emptyHint?: React.ReactNode;
   makeRow?: () => T;
+  /** Show the enable checkbox. Default: on, except for fixed keys (path variables are always applied). */
+  toggles?: boolean;
+  /** Per-row "generate UTC time / epoch / UUID" button (default on for editable tables). */
+  generate?: boolean;
+  /** Colour the table by variable scope (environment / collection / global). */
+  accent?: VarKind;
+  /** Column widths are remembered per id (e.g. "headers", "env"), so tables of one kind share them. */
+  columnsId?: string;
+  /** Extra content in a row's action cell (before delete). */
+  rowActions?: (row: T) => React.ReactNode;
+}
+
+type ColumnWidths = { key?: number; desc?: number };
+const MIN_COL = 72;
+
+function loadWidths(id: string): ColumnWidths {
+  try {
+    return JSON.parse(localStorage.getItem(`ferry-kv-cols:${id}`) ?? "{}") as ColumnWidths;
+  } catch {
+    return {};
+  }
+}
+
+/** Drag the right edge of the key / value header to resize; double-click resets. */
+function useColumnWidths(id: string) {
+  // the workspace renders client-side only, so localStorage is available on first render
+  const [widths, setWidths] = React.useState<ColumnWidths>(() => loadWidths(id));
+  const save = React.useCallback(
+    (w: ColumnWidths) => {
+      setWidths(w);
+      try {
+        localStorage.setItem(`ferry-kv-cols:${id}`, JSON.stringify(w));
+      } catch {
+        /* storage full or blocked: widths just aren't remembered */
+      }
+    },
+    [id],
+  );
+  return [widths, save] as const;
+}
+
+function ResizeHandle({ label, onDrag, onReset }: { label: string; onDrag: (dx: number, phase: "start" | "move" | "end") => void; onReset: () => void }) {
+  return (
+    <span
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      title="Drag to resize · double-click to reset"
+      onDoubleClick={onReset}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        const startX = e.clientX;
+        const el = e.currentTarget;
+        el.setPointerCapture(e.pointerId);
+        onDrag(0, "start");
+        const move = (ev: PointerEvent) => onDrag(ev.clientX - startX, "move");
+        const up = (ev: PointerEvent) => {
+          onDrag(ev.clientX - startX, "end");
+          el.removeEventListener("pointermove", move);
+          el.removeEventListener("pointerup", up);
+          el.removeEventListener("pointercancel", up);
+        };
+        el.addEventListener("pointermove", move);
+        el.addEventListener("pointerup", up);
+        el.addEventListener("pointercancel", up);
+      }}
+      className="absolute -right-1.5 top-0 z-10 h-full w-3 cursor-col-resize touch-none select-none after:absolute after:inset-y-1 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-border hover:after:w-0.5 hover:after:bg-primary"
+    />
+  );
 }
 
 function defaultRow(): Row {
@@ -71,6 +141,11 @@ export function KeyValueTable<T extends Row>({
   bulkEdit = true,
   emptyHint,
   makeRow,
+  toggles: togglesProp,
+  generate = true,
+  accent,
+  columnsId = "kv",
+  rowActions,
 }: KeyValueTableProps<T>) {
   const [bulk, setBulk] = React.useState(false);
   const [bulkText, setBulkText] = React.useState("");
@@ -90,9 +165,42 @@ export function KeyValueTable<T extends Row>({
 
   const allEnabled = rows.length > 0 && rows.every((r) => r.enabled);
   // Path variables are always applied (the :name is in the URL), so there is nothing to toggle.
-  const toggles = !fixedKeys;
+  const toggles = togglesProp ?? !fixedKeys;
   const columnCount = (toggles ? 1 : 0) + 3 + (descriptions ? 1 : 0);
   const display = editable && !fixedKeys ? [...rows, ghost] : rows;
+  const showGenerate = generate && editable;
+  const actionWidth = (secrets ? 84 : 36) + (showGenerate ? 26 : 0) + (rowActions ? 26 : 0);
+
+  const tableRef = React.useRef<HTMLTableElement>(null);
+  const [widths, saveWidths] = useColumnWidths(columnsId);
+  const [live, setLive] = React.useState<ColumnWidths | null>(null);
+  const shown = live ?? widths;
+  const dragStart = React.useRef<{ key: number; desc: number; total: number }>({ key: 0, desc: 0, total: 0 });
+  const measureCols = () => {
+    const ths = tableRef.current?.querySelectorAll<HTMLTableCellElement>("thead th[data-col]");
+    const get = (name: string) => [...(ths ?? [])].find((t) => t.dataset.col === name)?.getBoundingClientRect().width ?? 0;
+    dragStart.current = { key: get("key"), desc: get("desc"), total: tableRef.current?.getBoundingClientRect().width ?? 0 };
+  };
+  const dragKey = (dx: number, phase: "start" | "move" | "end") => {
+    if (phase === "start") return measureCols();
+    const { key, desc, total } = dragStart.current;
+    const max = total - (desc || 0) - actionWidth - (toggles ? 32 : 0) - MIN_COL;
+    const next = { ...widths, key: Math.round(Math.min(Math.max(MIN_COL, key + dx), Math.max(MIN_COL, max))) };
+    if (phase === "end") {
+      setLive(null);
+      saveWidths(next);
+    } else setLive(next);
+  };
+  const dragValue = (dx: number, phase: "start" | "move" | "end") => {
+    if (phase === "start") return measureCols();
+    const { key, desc, total } = dragStart.current;
+    const max = total - key - actionWidth - (toggles ? 32 : 0) - MIN_COL;
+    const next = { ...widths, desc: Math.round(Math.min(Math.max(MIN_COL, desc - dx), Math.max(MIN_COL, max))) };
+    if (phase === "end") {
+      setLive(null);
+      saveWidths(next);
+    } else setLive(next);
+  };
 
   if (bulk && editable && !fixedKeys) {
     return (
@@ -126,14 +234,18 @@ export function KeyValueTable<T extends Row>({
           ))}
         </datalist>
       )}
-      <div className="overflow-hidden rounded-md border">
-        <table className="w-full table-fixed border-collapse text-[13px]">
+      <div
+        className={cn("overflow-hidden rounded-md border", accent && "border-l-[3px]")}
+        data-accent={accent}
+        style={accent ? { borderLeftColor: `var(--var-${accent === "environment" ? "env" : accent})` } : undefined}
+      >
+        <table ref={tableRef} className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
             {toggles && <col className="w-8" />}
-            <col className={descriptions ? "w-[30%]" : "w-[38%]"} />
+            <col className={shown.key ? undefined : descriptions ? "w-[30%]" : "w-[38%]"} style={shown.key ? { width: shown.key } : undefined} />
             <col />
-            {descriptions && <col className="w-[26%]" />}
-            <col className={secrets ? "w-[84px]" : "w-9"} />
+            {descriptions && <col className={shown.desc ? undefined : "w-[26%]"} style={shown.desc ? { width: shown.desc } : undefined} />}
+            <col style={{ width: actionWidth }} />
           </colgroup>
           <thead className="bg-muted/50 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             <tr className="border-b">
@@ -144,9 +256,21 @@ export function KeyValueTable<T extends Row>({
                   )}
                 </th>
               )}
-              <th className="px-2 py-1.5 text-left font-medium">{keyPlaceholder}</th>
-              <th className="px-2 py-1.5 text-left font-medium">{valuePlaceholder}</th>
-              {descriptions && <th className="px-2 py-1.5 text-left font-medium">Description</th>}
+              <th data-col="key" className="relative px-2 py-1.5 text-left font-medium">
+                {keyPlaceholder}
+                <ResizeHandle label={`Resize ${keyPlaceholder} column`} onDrag={dragKey} onReset={() => saveWidths({ ...widths, key: undefined })} />
+              </th>
+              <th data-col="value" className="relative px-2 py-1.5 text-left font-medium">
+                {valuePlaceholder}
+                {descriptions && (
+                  <ResizeHandle label={`Resize ${valuePlaceholder} column`} onDrag={dragValue} onReset={() => saveWidths({ ...widths, desc: undefined })} />
+                )}
+              </th>
+              {descriptions && (
+                <th data-col="desc" className="px-2 py-1.5 text-left font-medium">
+                  Description
+                </th>
+              )}
               <th className="px-1 py-1 text-right">
                 {editable && bulkEdit && !fixedKeys && (
                   <Tooltip>
@@ -249,6 +373,14 @@ export function KeyValueTable<T extends Row>({
                   <td className="border-l px-1 text-right">
                     {!isGhost && (
                       <div className="flex items-center justify-end gap-0.5">
+                        {rowActions?.(row)}
+                        {showGenerate && (
+                          <GenerateButton
+                            target={row.key}
+                            onGenerate={(text) => update(row.id, { value: text } as Partial<T>)}
+                            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+                          />
+                        )}
                         {secrets && editable && (
                           <>
                             {isSecret && (

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { BookOpen, ChevronDown, ChevronRight, Code2, Copy, ExternalLink, GitFork, Lock, Save, Terminal } from "lucide-react";
+import { BookOpen, Check, ChevronDown, ChevronRight, Code2, Copy, ExternalLink, GitFork, Lock, RotateCcw, Save, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,7 +26,8 @@ import { toCurl } from "@/lib/curl";
 import { cancelTab, prepareForDisplay, requestContext, sendTab } from "@/lib/execute";
 import { COMMON_HEADERS } from "@/lib/header-names";
 import { resolveEffectiveAuth } from "@/lib/prepare";
-import type { OpenTab, RequestItem } from "@/lib/types";
+import type { HeaderOverride, KeyValue, OpenTab, RequestItem } from "@/lib/types";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { paramsFromUrl, syncPathVariables, urlWithParams } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { useRuntime } from "@/store/runtime";
@@ -48,7 +49,7 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
   const draft = tab.draft;
   const vars = useVarMap(tab.origin?.collectionId);
   const [section, setSection] = React.useState("params");
-  const [showInherited, setShowInherited] = React.useState(false);
+  const [showInherited, setShowInherited] = React.useState(() => Object.keys(tab.draft.headerOverrides ?? {}).length > 0);
 
   const collection = collections.find((c) => c.id === tab.origin?.collectionId) ?? (tab.origin ? aepCollections[tab.origin.collectionId] : undefined);
   // a tab restored from a library collection needs its template loaded so it can be edited and saved
@@ -100,6 +101,46 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
   const headerCount = draft.headers.filter((h) => h.enabled && h.key).length;
   const paramCount = draft.params.filter((p) => p.enabled && p.key).length + draft.pathVariables.length;
   const inheritedHeaders = (collection?.headers ?? []).filter((h) => h.enabled && h.key);
+  const overrides = draft.headerOverrides ?? {};
+  const changedInherited = inheritedHeaders.filter((h) => overrides[h.key.toLowerCase()]).length;
+  // inherited headers as editable rows: the value / checkbox show this request's override, if any
+  const inheritedRows: KeyValue[] = inheritedHeaders.map((h) => {
+    const o = overrides[h.key.toLowerCase()];
+    return {
+      id: h.id,
+      key: h.key,
+      value: o?.value ?? h.value,
+      enabled: !o?.disabled,
+      description: o ? (o.disabled ? "Not sent with this request" : "Changed for this request") : "Collection value",
+    };
+  });
+  const setInheritedRows = (rows: KeyValue[]) =>
+    update((d) => {
+      const next: Record<string, HeaderOverride> = {};
+      for (const row of rows) {
+        const h = inheritedHeaders.find((x) => x.id === row.id);
+        if (!h) continue;
+        const o: HeaderOverride = {};
+        if (row.value !== h.value) o.value = row.value;
+        if (!row.enabled) o.disabled = true;
+        if (o.value !== undefined || o.disabled) next[h.key.toLowerCase()] = o;
+      }
+      const out = { ...d };
+      if (Object.keys(next).length) out.headerOverrides = next;
+      else delete out.headerOverrides;
+      return out;
+    });
+  const resetInherited = (key?: string) =>
+    update((d) => {
+      const out = { ...d };
+      if (key) {
+        const next = { ...(d.headerOverrides ?? {}) };
+        delete next[key.toLowerCase()];
+        if (Object.keys(next).length) out.headerOverrides = next;
+        else delete out.headerOverrides;
+      } else delete out.headerOverrides;
+      return out;
+    });
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -156,9 +197,23 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
               <GitFork /> <span className="hidden sm:inline">Save copy…</span>
             </Button>
           ) : (
-            <Button size="sm" variant="outline" onClick={doSave} className={cn(tab.dirty && "border-primary/50")}>
-              <Save /> <span className="hidden sm:inline">Save</span>
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="sm"
+                  variant={tab.dirty ? "default" : "ghost"}
+                  onClick={doSave}
+                  data-dirty={tab.dirty || undefined}
+                  aria-label={tab.dirty ? "Save" : "Saved"}
+                  className={cn("relative", !tab.dirty && "text-muted-foreground")}
+                >
+                  {tab.dirty ? <Save /> : <Check className="text-success" />}
+                  <span className="hidden sm:inline">{tab.dirty ? "Save" : "Saved"}</span>
+                  {tab.dirty && <span aria-hidden className="absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-background bg-warning" />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{tab.dirty ? "You have unsaved changes · Ctrl+S" : "All changes saved"}</TooltipContent>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -206,6 +261,7 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
             <section className="flex flex-col gap-1.5">
               <h3 className="text-xs font-medium text-muted-foreground">Query parameters</h3>
               <KeyValueTable
+                columnsId="params"
                 rows={draft.params}
                 vars={vars}
                 descriptions={draft.params.some((p) => p.description)}
@@ -222,6 +278,7 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
                 </h3>
                 <KeyValueTable
                   fixedKeys
+                  columnsId="params"
                   rows={draft.pathVariables}
                   vars={vars}
                   descriptions={draft.pathVariables.some((p) => p.description)}
@@ -261,16 +318,57 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
                   <ChevronRight className={cn("size-3.5 transition-transform", showInherited && "rotate-90")} />
                   {inheritedHeaders.length} header{inheritedHeaders.length === 1 ? "" : "s"} inherited from the collection
                   <span className="ml-1 hidden truncate font-mono sm:inline">({inheritedHeaders.map((h) => h.key).join(", ")})</span>
+                  {changedInherited > 0 && (
+                    <span className="ml-auto shrink-0 rounded-full bg-warning/15 px-1.5 text-[10px] font-semibold text-warning">
+                      {changedInherited} changed
+                    </span>
+                  )}
                 </button>
                 {showInherited && (
                   <div className="px-3 pb-3">
-                    <KeyValueTable rows={inheritedHeaders} vars={vars} readOnly />
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">A header with the same name below overrides the collection value.</p>
+                    <KeyValueTable
+                      fixedKeys
+                      toggles
+                      columnsId="headers"
+                      rows={inheritedRows}
+                      vars={vars}
+                      descriptions
+                      onChange={setInheritedRows}
+                      rowActions={(row) =>
+                        overrides[row.key.toLowerCase()] ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                size="icon-xs"
+                                variant="ghost"
+                                aria-label={`Reset ${row.key} to the collection value`}
+                                onClick={() => resetInherited(row.key)}
+                              >
+                                <RotateCcw />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Reset to the collection value</TooltipContent>
+                          </Tooltip>
+                        ) : null
+                      }
+                    />
+                    <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+                      <span className="flex-1">
+                        Edit a value or untick a header to change it for this request only; the collection keeps its value. A header with the same name below
+                        also wins.
+                      </span>
+                      {changedInherited > 0 && (
+                        <Button size="xs" variant="ghost" onClick={() => resetInherited()}>
+                          <RotateCcw /> Reset all
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
             )}
             <KeyValueTable
+              columnsId="headers"
               rows={draft.headers}
               vars={vars}
               keySuggestions={COMMON_HEADERS}
@@ -331,8 +429,8 @@ function EmptyPathVariablesHint({ names }: { names: string[] }) {
           <code className="font-mono">{n}</code>
         </React.Fragment>
       ))}{" "}
-      {names.length === 1 ? "has" : "have"} no value, so that part of the path will be empty. The request may reach a different endpoint
-      (for example a list instead of a single item).
+      {names.length === 1 ? "has" : "have"} no value, so that part of the path will be empty. The request may reach a different endpoint (for example a list
+      instead of a single item).
     </p>
   );
 }

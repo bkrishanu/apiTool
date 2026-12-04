@@ -80,10 +80,6 @@ test("collections and environments follow the user to a second laptop", async ({
   const laptop2 = await openLaptop(browser);
   await signIn(laptop2.page, username, "password123");
   await expect(sidebarTree(laptop2.page, "Laptop 1 collection")).toBeVisible();
-  await laptop2.page
-    .getByRole("button", { name: "Sandbox", exact: true })
-    .waitFor({ state: "visible" })
-    .catch(() => undefined);
   await laptop2.page.getByRole("button", { name: "View environment variables" }).click();
   const values = await laptop2.page
     .getByRole("dialog")
@@ -193,7 +189,7 @@ test("edits to the AEP library are saved per user; new users start from the defa
   // the first-run tab is "Get access token" from the library — edit and save it in place
   const url = page.getByLabel("Request URL");
   const original = await url.inputValue();
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
   await url.fill(`${original}?mine=1`);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(tree.getByText("edited", { exact: true })).toBeVisible();

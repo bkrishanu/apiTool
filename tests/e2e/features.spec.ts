@@ -75,31 +75,6 @@ test("each AEP environment (project) gets and keeps its own access token", async
   expect(await variableValue(page, "ACCESS_TOKEN")).toBe("token-proj-a");
 });
 
-test("sandbox switcher lists sandboxes and sets x-sandbox-name", async ({ page }) => {
-  const seen = await mockProxy(page, (req) => {
-    if (isIms(req)) return imsToken(req);
-    if (req.url.includes("/sandbox-management/?"))
-      return {
-        body: {
-          sandboxes: [
-            { name: "prod", title: "Production", type: "production", state: "active" },
-            { name: "dev-1", title: "Development 1", type: "development", state: "active" },
-          ],
-        },
-      };
-    return { body: {} };
-  });
-  await freshWorkspace(page);
-  await importIntoActiveEnvironment(page, { CLIENT_ID: "proj-a", CLIENT_SECRET: "s", IMS_ORG: "A@AdobeOrg" });
-
-  await page.getByRole("button", { name: "Sandbox", exact: true }).click();
-  await page.getByRole("button", { name: /dev-1/ }).click();
-  await expect(page.getByRole("button", { name: "Sandbox", exact: true })).toContainText("dev-1");
-
-  await sendListSandboxes(page);
-  expect(header(seen.at(-1), "x-sandbox-name")).toBe("dev-1");
-});
-
 test("token indicator shows the token lifetime", async ({ page }) => {
   await mockProxy(page, (req) => (isIms(req) ? imsToken(req) : { body: {} }));
   await freshWorkspace(page);
@@ -108,60 +83,6 @@ test("token indicator shows the token lifetime", async ({ page }) => {
   await expect(page.getByText("none yet — fetched on first send")).toBeVisible();
   await page.getByRole("button", { name: "Get new token" }).click();
   await expect(page.getByText(/valid for 2[34]h/)).toBeVisible();
-});
-
-test("Query Service editor submits a batch query and tracks it", async ({ page }) => {
-  const seen = await mockProxy(page, (req) => {
-    if (isIms(req)) return imsToken(req);
-    if (req.method === "POST" && req.url.endsWith("/data/foundation/query/queries")) return { body: { id: "q-123", state: "SUBMITTED" } };
-    if (req.url.includes("/queries/q-123")) return { body: { id: "q-123", state: "SUCCESS", rowCount: 5, elapsedTime: 1200, request: { sql: "SELECT 1" } } };
-    if (req.url.includes("/queries?")) return { body: { queries: [] } };
-    return { body: {} };
-  });
-  await freshWorkspace(page);
-  await importIntoActiveEnvironment(page, { CLIENT_ID: "proj-a", CLIENT_SECRET: "s", IMS_ORG: "A@AdobeOrg" });
-
-  await page.getByRole("button", { name: "AEP tools" }).click();
-  await page.getByRole("menuitem", { name: /Query Service editor/ }).click();
-  const dialog = page.getByRole("dialog", { name: /Query Service/ });
-  await dialog.getByRole("button", { name: /^Run/ }).click();
-  await expect(dialog.getByText("SUCCESS").first()).toBeVisible();
-  await expect(dialog.getByText("5 rows")).toBeVisible();
-  const post = seen.find((r) => r.method === "POST" && r.url.endsWith("/queries"));
-  expect(JSON.parse(post!.body!.text!)).toMatchObject({ dbName: "prod:all", sql: "SELECT * FROM my_dataset LIMIT 10;" });
-});
-
-test("XDM schema browser lists schemas and shows fields", async ({ page }) => {
-  const seen = await mockProxy(page, (req) => {
-    if (isIms(req)) return imsToken(req);
-    if (req.url.includes("/tenant/schemas?"))
-      return {
-        body: {
-          results: [{ $id: "https://ns.adobe.com/acme/schemas/abc", "meta:altId": "_acme.schemas.abc", title: "Loyalty members" }],
-          _page: { next: null },
-        },
-      };
-    if (req.url.includes("/tenant/schemas/"))
-      return {
-        body: {
-          $id: "https://ns.adobe.com/acme/schemas/abc",
-          title: "Loyalty members",
-          "meta:class": "https://ns.adobe.com/xdm/context/profile",
-          properties: { _acme: { type: "object", properties: { loyaltyId: { type: "string", title: "Loyalty ID" } } }, personalEmail: { type: "object" } },
-        },
-      };
-    return { body: {} };
-  });
-  await freshWorkspace(page);
-  await importIntoActiveEnvironment(page, { CLIENT_ID: "proj-a", CLIENT_SECRET: "s", IMS_ORG: "A@AdobeOrg" });
-
-  await page.getByRole("button", { name: "AEP tools" }).click();
-  await page.getByRole("menuitem", { name: /XDM schema browser/ }).click();
-  const dialog = page.getByRole("dialog", { name: /XDM schema browser/ });
-  await dialog.getByRole("button", { name: /Loyalty members/ }).click();
-  await expect(dialog.getByText("loyaltyId")).toBeVisible();
-  const detail = seen.find((r) => r.url.includes("/tenant/schemas/https"));
-  expect(header(detail, "Accept")).toContain("xed-full+json");
 });
 
 test("code snippets for several languages", async ({ page }) => {

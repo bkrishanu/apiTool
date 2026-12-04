@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/store/workspace";
 import { dialogs } from "./dialog-host";
 
-type Target = { collectionId: string; folderId: string | null };
+export type SaveTarget = { collectionId: string; folderId: string | null };
+type Target = SaveTarget;
 
 function FolderOptions({
   items,
@@ -51,16 +52,11 @@ function FolderOptions({
   );
 }
 
-export function SaveAsDialog({ tabId, onClose }: { tabId: string; onClose: () => void }) {
-  const tab = useWorkspace((s) => s.tabs.find((t) => t.id === tabId));
+/** Collection / folder chooser used by "Save as" and the cURL import. */
+export function SaveTargetPicker({ target, onChange: setTarget, label = "Save to" }: { target: Target | null; onChange: (t: Target) => void; label?: string }) {
   const allCollections = useWorkspace((s) => s.collections);
   const collections = React.useMemo(() => allCollections.filter((c) => !c.readOnly), [allCollections]);
   const createCollection = useWorkspace((s) => s.createCollection);
-  const saveTabAs = useWorkspace((s) => s.saveTabAs);
-  const [name, setName] = React.useState(tab?.draft.name ?? "Request");
-  const [target, setTarget] = React.useState<Target | null>(collections[0] ? { collectionId: collections[0].id, folderId: null } : null);
-
-  if (!tab) return null;
 
   const newCollection = async () => {
     const n = await dialogs.prompt({ title: "New collection", label: "Name", initial: "My Collection", confirmText: "Create" });
@@ -68,6 +64,48 @@ export function SaveAsDialog({ tabId, onClose }: { tabId: string; onClose: () =>
     const id = createCollection(n);
     setTarget({ collectionId: id, folderId: null });
   };
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between">
+        <Label>{label}</Label>
+        <Button size="xs" variant="ghost" onClick={newCollection}>
+          <FolderPlus /> New collection
+        </Button>
+      </div>
+      <div className="max-h-64 overflow-auto rounded-md border p-1">
+        {collections.length === 0 && (
+          <p className="px-2 py-4 text-center text-xs text-muted-foreground">You have no collections yet. Create one to save this request.</p>
+        )}
+        {collections.map((c) => (
+          <div key={c.id}>
+            <button
+              type="button"
+              onClick={() => setTarget({ collectionId: c.id, folderId: null })}
+              className={cn(
+                "flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm font-medium hover:bg-muted",
+                target?.collectionId === c.id && !target.folderId && "bg-primary/10 text-primary",
+              )}
+            >
+              <Library className="size-3.5 shrink-0" /> <span className="truncate">{c.name}</span>
+            </button>
+            <FolderOptions items={c.items} depth={1} collectionId={c.id} target={target?.collectionId === c.id ? target : null} onPick={setTarget} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function SaveAsDialog({ tabId, onClose }: { tabId: string; onClose: () => void }) {
+  const tab = useWorkspace((s) => s.tabs.find((t) => t.id === tabId));
+  const allCollections = useWorkspace((s) => s.collections);
+  const collections = React.useMemo(() => allCollections.filter((c) => !c.readOnly), [allCollections]);
+  const saveTabAs = useWorkspace((s) => s.saveTabAs);
+  const [name, setName] = React.useState(tab?.draft.name ?? "Request");
+  const [target, setTarget] = React.useState<Target | null>(collections[0] ? { collectionId: collections[0].id, folderId: null } : null);
+
+  if (!tab) return null;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -80,34 +118,7 @@ export function SaveAsDialog({ tabId, onClose }: { tabId: string; onClose: () =>
           <Label htmlFor="save-name">Request name</Label>
           <Input id="save-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <Label>Save to</Label>
-            <Button size="xs" variant="ghost" onClick={newCollection}>
-              <FolderPlus /> New collection
-            </Button>
-          </div>
-          <div className="max-h-64 overflow-auto rounded-md border p-1">
-            {collections.length === 0 && (
-              <p className="px-2 py-4 text-center text-xs text-muted-foreground">You have no collections yet. Create one to save this request.</p>
-            )}
-            {collections.map((c) => (
-              <div key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => setTarget({ collectionId: c.id, folderId: null })}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm font-medium hover:bg-muted",
-                    target?.collectionId === c.id && !target.folderId && "bg-primary/10 text-primary",
-                  )}
-                >
-                  <Library className="size-3.5 shrink-0" /> <span className="truncate">{c.name}</span>
-                </button>
-                <FolderOptions items={c.items} depth={1} collectionId={c.id} target={target?.collectionId === c.id ? target : null} onPick={setTarget} />
-              </div>
-            ))}
-          </div>
-        </div>
+        <SaveTargetPicker target={target} onChange={setTarget} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel

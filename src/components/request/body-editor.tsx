@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CodeEditor } from "@/components/common/code-editor";
 import { KeyValueTable } from "@/components/common/kv-table";
 import { VarInput } from "@/components/common/var-input";
+import { GenerateButton } from "@/components/common/generate-menu";
+import { GenerateBodyValue } from "./generate-body-value";
 import { newId } from "@/lib/id";
 import { bytesToBase64, formatBytes } from "@/lib/response";
 import type { BodyMode, FormField, RawLanguage, RequestBody } from "@/lib/types";
@@ -85,7 +87,7 @@ function FormDataTable({ rows, onChange, vars }: { rows: FormField[]; onChange: 
           <col className="w-[32%]" />
           <col className="w-24" />
           <col />
-          <col className="w-9" />
+          <col className="w-[62px]" />
         </colgroup>
         <thead className="bg-muted/50 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           <tr className="border-b">
@@ -143,6 +145,13 @@ function FormDataTable({ rows, onChange, vars }: { rows: FormField[]; onChange: 
                   )}
                 </td>
                 <td className="border-l px-1 text-right">
+                  {!isGhost && row.kind === "text" && (
+                    <GenerateButton
+                      target={row.key}
+                      onGenerate={(value) => set(row, { value })}
+                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+                    />
+                  )}
                   {!isGhost && (
                     <Button
                       size="icon-xs"
@@ -165,6 +174,7 @@ function FormDataTable({ rows, onChange, vars }: { rows: FormField[]; onChange: 
 }
 
 export function BodyEditor({ body, onChange, vars, method }: { body: RequestBody; onChange: (b: RequestBody) => void; vars: VarMap; method: string }) {
+  const [caret, setCaret] = React.useState<number | null>(null);
   const beautify = () => {
     if (body.rawLanguage !== "json") return;
     try {
@@ -209,9 +219,12 @@ export function BodyEditor({ body, onChange, vars, method }: { body: RequestBody
               </SelectContent>
             </Select>
             {body.rawLanguage === "json" && (
-              <Button size="xs" variant="ghost" onClick={beautify}>
-                <Wand2 /> Beautify
-              </Button>
+              <>
+                <GenerateBodyValue raw={body.raw} caret={caret} onChange={(raw) => onChange({ ...body, raw })} />
+                <Button size="xs" variant="ghost" onClick={beautify}>
+                  <Wand2 /> Beautify
+                </Button>
+              </>
             )}
           </div>
         )}
@@ -223,13 +236,22 @@ export function BodyEditor({ body, onChange, vars, method }: { body: RequestBody
 
       {body.mode === "raw" && (
         <div className="min-h-48 flex-1 overflow-hidden rounded-md border">
-          <CodeEditor value={body.raw} onChange={(raw) => onChange({ ...body, raw })} language={body.rawLanguage} vars={vars} placeholder="Request body" />
+          <CodeEditor
+            value={body.raw}
+            onChange={(raw) => onChange({ ...body, raw })}
+            onCursor={setCaret}
+            language={body.rawLanguage}
+            vars={vars}
+            placeholder="Request body"
+          />
         </div>
       )}
 
       {body.mode === "form-data" && <FormDataTable rows={body.formData} onChange={(formData) => onChange({ ...body, formData })} vars={vars} />}
 
-      {body.mode === "urlencoded" && <KeyValueTable rows={body.urlencoded} onChange={(urlencoded) => onChange({ ...body, urlencoded })} vars={vars} />}
+      {body.mode === "urlencoded" && (
+        <KeyValueTable columnsId="body" rows={body.urlencoded} onChange={(urlencoded) => onChange({ ...body, urlencoded })} vars={vars} />
+      )}
 
       {body.mode === "binary" && (
         <div className="flex items-center gap-3 rounded-md border border-dashed px-4 py-6">

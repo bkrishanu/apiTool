@@ -7,8 +7,9 @@ import { newId } from "./id";
 import { prepareRequest, resolveEffectiveAuth, type PreparedRequest } from "./prepare";
 import { decodeBody, getByPath } from "./response";
 import { send, TransportError } from "./transport";
-import { findAncestors } from "./tree";
-import type { AuthConfig, Collection, ExecResult, FolderItem, RequestItem } from "./types";
+import { findAncestors, findItem } from "./tree";
+import { expiresInToMs, tokenFromResponse } from "./tokens";
+import type { AuthConfig, Collection, ExecResult, FolderItem, RequestItem, TokenTimer } from "./types";
 import { buildVarMap, interpolate, unresolvedVariables, type VarMap } from "./variables";
 
 export type Origin = { collectionId: string; requestId: string };
@@ -67,6 +68,9 @@ interface TokenRequest {
   body: string;
   headers: [string, string][];
   tokenVariable: string;
+  /** The auth it came from (to renew it from the top bar) and a label for the token timer. */
+  auth: AuthConfig;
+  label: string;
 }
 
 function isUnresolved(s: string) {
@@ -91,6 +95,8 @@ function tokenRequestFor(auth: AuthConfig, vars: VarMap): { request?: TokenReque
         body,
         headers: [["Content-Type", "application/x-www-form-urlencoded"]],
         tokenVariable: c.tokenVariable || "ACCESS_TOKEN",
+        auth,
+        label: "Adobe IMS",
       },
     };
   }
@@ -116,6 +122,8 @@ function tokenRequestFor(auth: AuthConfig, vars: VarMap): { request?: TokenReque
         body: params.toString(),
         headers,
         tokenVariable: c.tokenVariable || "ACCESS_TOKEN",
+        auth,
+        label: "OAuth 2.0",
       },
     };
   }
@@ -131,11 +139,28 @@ interface TokenTarget {
 }
 
 /** Save a token into the target environment's variable (or collection / globals when there is no environment). */
-function storeTokenVariable(tr: TokenRequest, token: string, target: TokenTarget) {
+function storeTokenVariable(tr: TokenRequest, token: string, target: TokenTarget, expiresAt: number) {
   const ws = useWorkspace.getState();
   const env = ws.environments.find((e) => e.id === target.environmentId);
-  if (env?.variables.some((v) => v.key === tr.tokenVariable && v.value === token)) return;
-  ws.setVariableValue("environment", tr.tokenVariable, token, { collectionId: target.collectionId, environmentId: target.environmentId, secret: true });
+  if (!env?.variables.some((v) => v.key === tr.tokenVariable && v.value === token)) {
+    ws.setVariableValue("environment", tr.tokenVariable, token, { collectionId: target.collectionId, environmentId: target.environmentId, secret: true });
+  }
+  recordTimer({
+    environmentId: target.environmentId,
+    variable: tr.tokenVariable,
+    tail: token.slice(-8),
+    expiresAt,
+    label: tr.label,
+    renew: { kind: "auth", auth: tr.auth, collectionId: target.collectionId },
+  });
+}
+
+function recordTimer(t: Omit<TokenTimer, "obtainedAt">) {
+  const ws = useWorkspace.getState();
+  const key = `${t.environmentId ?? "none"}|${t.variable ?? t.label}`;
+  const existing = ws.tokenTimers[key];
+  if (existing && existing.tail === t.tail && existing.expiresAt === t.expiresAt) return;
+  ws.recordTokenTimer({ ...t, obtainedAt: Date.now() });
 }
 
 async function requestToken(tr: TokenRequest, signal: AbortSignal, target: TokenTarget): Promise<string> {
@@ -158,11 +183,10 @@ async function requestToken(tr: TokenRequest, signal: AbortSignal, target: Token
     const detail = json.error_description || json.error || text.slice(0, 300) || `HTTP ${res.status}`;
     throw new TokenError(`Token request failed (HTTP ${res.status}): ${detail}`);
   }
-  const expiresIn = Number(json.expires_in ?? 3600);
-  // Adobe IMS returns seconds; some older endpoints returned milliseconds
-  const ms = expiresIn > 10_000_000 ? expiresIn : expiresIn * 1000;
-  useWorkspace.getState().setToken(tr.cacheKey, { accessToken: json.access_token, expiresAt: Date.now() + ms });
-  storeTokenVariable(tr, json.access_token, target);
+  const ms = expiresInToMs(json.expires_in ?? 3600) ?? 3_600_000;
+  const expiresAt = Date.now() + ms;
+  useWorkspace.getState().setToken(tr.cacheKey, { accessToken: json.access_token, expiresAt });
+  storeTokenVariable(tr, json.access_token, target, expiresAt);
   return json.access_token;
 }
 
@@ -182,7 +206,7 @@ async function ensureToken(
   const cached = useWorkspace.getState().tokens[request.cacheKey];
   if (cached && cached.expiresAt - 60_000 > Date.now()) {
     // the same project may be used by several environments: keep this environment's variable in sync
-    storeTokenVariable(request, cached.accessToken, target);
+    storeTokenVariable(request, cached.accessToken, target, cached.expiresAt);
     return { token: cached.accessToken, cacheKey: request.cacheKey };
   }
   notes.push("Fetched a new access token.");
@@ -201,6 +225,35 @@ export async function fetchTokenNow(
   if (!request) throw new TokenError(reason === "manual" ? "Automatic token fetch is turned off." : (reason ?? "This auth type does not use tokens."));
   await requestToken(request, new AbortController().signal, { collectionId: collection?.id, environmentId: envId });
   return { expiresAt: useWorkspace.getState().tokens[request.cacheKey]?.expiresAt ?? 0, variable: request.tokenVariable };
+}
+
+/** "Get new token" in the top bar: re-run whatever produced the token, into the same environment. */
+export async function renewTokenTimer(timer: TokenTimer): Promise<void> {
+  if (!timer.renew) throw new TokenError("Send the request that returned this token again to renew it.");
+  if (timer.renew.kind === "auth") {
+    const collection = await loadCollection(timer.renew.collectionId);
+    await fetchTokenNow(timer.renew.auth, collection, timer.environmentId);
+    return;
+  }
+  const { collectionId, requestId } = timer.renew;
+  const collection = await loadCollection(collectionId);
+  const item = collection ? findItem(collection.items, requestId) : undefined;
+  if (item?.kind !== "request") throw new TokenError("The request that returned this token no longer exists.");
+  const { result } = await executeRequest({
+    draft: structuredClone(item),
+    origin: { collectionId, requestId },
+    environmentId: timer.environmentId,
+    signal: new AbortController().signal,
+  });
+  if (result.status >= 400) throw new TokenError(`The token request returned HTTP ${result.status}.`);
+}
+
+/** False when the token variable has since been changed by hand (the timer no longer describes it). */
+export function tokenTimerIsCurrent(timer: TokenTimer): boolean {
+  if (!timer.variable || !timer.environmentId) return true;
+  const env = useWorkspace.getState().environments.find((e) => e.id === timer.environmentId);
+  const v = env?.variables.find((x) => x.key === timer.variable && x.enabled);
+  return !v || v.value.endsWith(timer.tail);
 }
 
 export function tokenStatus(
@@ -261,6 +314,24 @@ function applyCaptures(draft: RequestItem, result: ExecResult, target: TokenTarg
     notes.push(`Set ${scope} variable “${c.variable}”.`);
   }
   return notes;
+}
+
+/** A response that hands out a token (e.g. "Get access token" with a capture) starts the top-bar timer right away. */
+function recordResponseToken(draft: RequestItem, result: ExecResult, origin: Origin | undefined, target: TokenTarget) {
+  if (result.status >= 400) return;
+  const found = tokenFromResponse(decodeBody(result.body));
+  if (!found) return;
+  const capture = draft.captures.find(
+    (c) => c.enabled && c.variable && c.source === "body" && /^(access_?token|accessToken)$/i.test(c.path.trim().replace(/^\$\.?/, "")),
+  );
+  recordTimer({
+    environmentId: target.environmentId,
+    variable: capture?.variable,
+    tail: found.token.slice(-8),
+    expiresAt: Date.now() + found.expiresInMs,
+    label: draft.name || "Token request",
+    renew: origin ? { kind: "request", collectionId: origin.collectionId, requestId: origin.requestId } : undefined,
+  });
 }
 
 export interface ExecuteOptions {
@@ -337,6 +408,7 @@ export async function executeRequest(opts: ExecuteOptions): Promise<ExecuteOutco
       notes.push("Got 401 — the cached token was discarded; the next send fetches a new one.");
     }
     notes.push(...applyCaptures(draft, result, target));
+    recordResponseToken(draft, result, origin, target);
     if (result.truncated) notes.push("The response body was larger than the proxy limit and was truncated.");
 
     if (record) {

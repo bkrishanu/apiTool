@@ -9,7 +9,7 @@ import { PostgreSQL, sql } from "@codemirror/lang-sql";
 import { Decoration, MatchDecorator, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { githubDark, githubLight } from "@uiw/codemirror-theme-github";
 import { useTheme } from "next-themes";
-import { isDynamic, type VarMap } from "@/lib/variables";
+import { varState, type VarMap } from "@/lib/variables";
 import { cn } from "@/lib/utils";
 
 export type EditorLanguage = "json" | "xml" | "html" | "text" | "javascript" | "sql";
@@ -35,7 +35,7 @@ function variableHighlighter(vars: VarMap | undefined): Extension {
     decoration: (m) =>
       Decoration.mark({
         class: "var-token",
-        attributes: { "data-state": isDynamic(m[1]) ? "dynamic" : vars?.has(m[1]) ? "resolved" : "unresolved" },
+        attributes: { "data-state": varState(m[1], vars) },
       }),
   });
   return ViewPlugin.fromClass(
@@ -67,9 +67,22 @@ export interface CodeEditorProps {
   placeholder?: string;
   wrap?: boolean;
   lineNumbers?: boolean;
+  /** Caret position (offset in `value`) whenever the selection moves. */
+  onCursor?: (offset: number) => void;
 }
 
-export function CodeEditor({ value, onChange, language = "text", readOnly, vars, className, placeholder, wrap = true, lineNumbers = true }: CodeEditorProps) {
+export function CodeEditor({
+  value,
+  onChange,
+  language = "text",
+  readOnly,
+  vars,
+  className,
+  placeholder,
+  wrap = true,
+  lineNumbers = true,
+  onCursor,
+}: CodeEditorProps) {
   const { resolvedTheme } = useTheme();
   const extensions = React.useMemo(() => {
     const ext: Extension[] = [...languageExtension(language), baseTheme];
@@ -83,6 +96,7 @@ export function CodeEditor({ value, onChange, language = "text", readOnly, vars,
       <CodeMirror
         value={value}
         onChange={onChange}
+        onUpdate={onCursor ? (u) => (u.selectionSet || u.docChanged) && onCursor(u.state.selection.main.head) : undefined}
         readOnly={readOnly}
         editable={!readOnly}
         height="100%"

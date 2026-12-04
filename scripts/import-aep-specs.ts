@@ -3,6 +3,7 @@
  *
  *   npm run aep:import            # download missing specs, then generate
  *   npm run aep:import -- --fresh # re-download every spec first
+ *   npm run aep:import -- --curated-only # only rebuild Getting Started + hand-written collections (no downloads)
  *
  * Specs come from the official docs repo that powers
  * https://developer.adobe.com/experience-platform-apis/ (AdobeDocs/experience-platform-apis).
@@ -13,6 +14,7 @@ import path from "node:path";
 import YAML from "yaml";
 import { aepAuth, aepCollectionHeaders, aepEnvironmentVariables, AEP_ENVIRONMENT_NAME, mapAdobeOrigin } from "../src/lib/aep";
 import { convertOpenApi, declaredHeaders, stableId } from "../src/lib/openapi/convert";
+import { curatedCollections } from "./aep-curated";
 import type { Collection, RequestItem } from "../src/lib/types";
 
 const SPEC_BASE = "https://raw.githubusercontent.com/AdobeDocs/experience-platform-apis/main/static/swagger-specs";
@@ -135,22 +137,46 @@ function gettingStarted(): Collection {
   };
 }
 
+type IndexEntry = { id: string; slug: string; name: string; description: string; requestCount: number; file: string; docsUrl: string };
+
+/** Getting Started plus the hand-written collections (Adobe documents these as tutorials, not specs). */
+function writeLocalCollections(): IndexEntry[] {
+  const out: IndexEntry[] = [];
+  const write = (slug: string, col: Collection) => {
+    const file = `${slug}.json`;
+    const n = countRequests(col.items);
+    fs.writeFileSync(path.join(OUT_DIR, file), JSON.stringify(col));
+    out.push({ id: col.id, slug, name: col.name, description: col.description ?? "", requestCount: n, file, docsUrl: col.source!.docsUrl });
+    console.log(`✔ ${slug.padEnd(26)} ${String(n).padStart(4)} requests  ${col.name}`);
+  };
+  write("getting-started", gettingStarted());
+  for (const { slug, collection } of curatedCollections()) write(slug, collection);
+  return out;
+}
+
+function writeIndex(entries: IndexEntry[], generatedAt = new Date().toISOString()) {
+  // Getting Started first, then alphabetical
+  const first = entries.filter((e) => e.slug === "getting-started");
+  const rest = entries.filter((e) => e.slug !== "getting-started").sort((a, b) => a.name.localeCompare(b.name));
+  fs.writeFileSync(
+    path.join(OUT_DIR, "index.json"),
+    JSON.stringify({ generatedAt, source: "https://github.com/AdobeDocs/experience-platform-apis", collections: [...first, ...rest] }, null, 2),
+  );
+}
+
 async function main() {
   const fresh = process.argv.includes("--fresh");
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const index: { id: string; slug: string; name: string; description: string; requestCount: number; file: string; docsUrl: string }[] = [];
 
-  const gs = gettingStarted();
-  fs.writeFileSync(path.join(OUT_DIR, "getting-started.json"), JSON.stringify(gs));
-  index.push({
-    id: gs.id,
-    slug: "getting-started",
-    name: gs.name,
-    description: gs.description ?? "",
-    requestCount: countRequests(gs.items),
-    file: "getting-started.json",
-    docsUrl: gs.source!.docsUrl,
-  });
+  if (process.argv.includes("--curated-only")) {
+    const local = writeLocalCollections();
+    const existing = JSON.parse(fs.readFileSync(path.join(OUT_DIR, "index.json"), "utf8")) as { generatedAt: string; collections: IndexEntry[] };
+    const ids = new Set(local.map((e) => e.id));
+    writeIndex([...local, ...existing.collections.filter((e) => !ids.has(e.id))], existing.generatedAt);
+    return;
+  }
+
+  const index: IndexEntry[] = writeLocalCollections();
 
   for (const slug of SPECS) {
     const text = await download(slug, fresh);
@@ -174,17 +200,7 @@ async function main() {
     console.log(`✔ ${slug.padEnd(26)} ${String(n).padStart(4)} requests  ${collection.name}`);
   }
 
-  // Getting Started first, then alphabetical
-  const [first, ...rest] = index;
-  rest.sort((a, b) => a.name.localeCompare(b.name));
-  fs.writeFileSync(
-    path.join(OUT_DIR, "index.json"),
-    JSON.stringify(
-      { generatedAt: new Date().toISOString(), source: "https://github.com/AdobeDocs/experience-platform-apis", collections: [first, ...rest] },
-      null,
-      2,
-    ),
-  );
+  writeIndex(index);
 
   // Downloadable environment template (Ferry environment format)
   let n = 0;

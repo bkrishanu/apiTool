@@ -87,7 +87,12 @@ export function prepareRequest(request: RequestItem, ctx: PrepareContext): Prepa
   });
 
   const headers: HeaderList = [];
-  for (const h of ctx.collectionHeaders ?? []) if (h.enabled && h.key) setHeader(headers, r(h.key), r(h.value));
+  for (const h of ctx.collectionHeaders ?? []) {
+    if (!h.enabled || !h.key) continue;
+    const override = request.headerOverrides?.[h.key.toLowerCase()];
+    if (override?.disabled) continue;
+    setHeader(headers, r(h.key), r(override?.value ?? h.value));
+  }
   for (const h of request.headers) if (h.enabled && h.key) setHeader(headers, r(h.key), r(h.value));
 
   // Auth

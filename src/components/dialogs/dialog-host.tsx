@@ -11,8 +11,6 @@ import { FolderDialog } from "./folder-dialog";
 import { SettingsDialog } from "./settings-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { CodeSnippetDialog } from "./code-snippet-dialog";
-import { QueryServiceDialog } from "@/components/aep/query-service-dialog";
-import { SchemaBrowserDialog } from "@/components/aep/schema-browser-dialog";
 import { RunnerDialog } from "@/components/runner/runner-dialog";
 import { useRuntime } from "@/store/runtime";
 import { SyncConflictDialog } from "@/components/account/account-menu";
@@ -32,8 +30,6 @@ interface DialogState {
   settingsOpen: boolean;
   shortcutsOpen: boolean;
   snippetTabId: string | null;
-  queryServiceOpen: boolean;
-  schemaBrowserOpen: boolean;
   runner: { collectionId: string; folderId?: string } | null;
 }
 
@@ -49,8 +45,6 @@ export const useDialogState = create<DialogState>()(() => ({
   settingsOpen: false,
   shortcutsOpen: false,
   snippetTabId: null,
-  queryServiceOpen: false,
-  schemaBrowserOpen: false,
   runner: null,
 }));
 
@@ -68,8 +62,6 @@ export const dialogs = {
   settings: () => set({ settingsOpen: true }),
   shortcuts: () => set({ shortcutsOpen: true }),
   codeSnippet: (tabId: string) => set({ snippetTabId: tabId }),
-  queryService: () => set({ queryServiceOpen: true }),
-  schemaBrowser: () => set({ schemaBrowserOpen: true }),
   /** Open the collection runner (loads pre-loaded AEP collections first). */
   runner: async (collectionId: string, folderId?: string) => {
     await useRuntime
@@ -115,8 +107,6 @@ export function DialogHost() {
       <SettingsDialog open={s.settingsOpen} onClose={() => set({ settingsOpen: false })} />
       <ShortcutsDialog open={s.shortcutsOpen} onClose={() => set({ shortcutsOpen: false })} />
       {s.snippetTabId && <CodeSnippetDialog tabId={s.snippetTabId} onClose={() => set({ snippetTabId: null })} />}
-      <QueryServiceDialog open={s.queryServiceOpen} onClose={() => set({ queryServiceOpen: false })} />
-      <SchemaBrowserDialog open={s.schemaBrowserOpen} onClose={() => set({ schemaBrowserOpen: false })} />
       {s.runner && <RunnerDialog {...s.runner} onClose={() => set({ runner: null })} />}
       <SyncConflictDialog />
     </>

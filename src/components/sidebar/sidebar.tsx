@@ -23,7 +23,17 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EnvColorDot, EnvColorSwatches } from "@/components/common/env-color";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MethodBadge } from "@/components/common/method-badge";
 import { dialogs } from "@/components/dialogs/dialog-host";
@@ -253,8 +263,9 @@ function EnvironmentsPanel({ filter }: { filter: string }) {
                 >
                   {active ? <CheckCircle2 className="size-4 text-primary" /> : <Circle className="size-4 text-muted-foreground/60 hover:text-primary" />}
                 </button>
-                <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => dialogs.environment(env.id)}>
-                  {env.name}
+                <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => dialogs.environment(env.id)}>
+                  {env.color && <EnvColorDot color={env.color} />}
+                  <span className="truncate">{env.name}</span>
                 </button>
                 <span className="text-[11px] text-muted-foreground tabular-nums">{env.variables.length}</span>
                 <DropdownMenu>
@@ -272,6 +283,14 @@ function EnvironmentsPanel({ filter }: { filter: string }) {
                     <DropdownMenuItem onSelect={() => dialogs.environment(env.id)}>
                       <Pencil /> Edit variables
                     </DropdownMenuItem>
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <EnvColorDot color={env.color} className="mx-0.5" /> Colour
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent className="p-2">
+                        <EnvColorSwatches value={env.color} onChange={(color) => ws().updateEnvironment(env.id, { color })} />
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
                     <DropdownMenuItem onSelect={() => ws().duplicateEnvironment(env.id)}>
                       <Copy /> Duplicate
                     </DropdownMenuItem>
@@ -307,8 +326,19 @@ function EnvironmentsPanel({ filter }: { filter: string }) {
         </button>
       </section>
       <p className="px-3 text-[11px] leading-relaxed text-muted-foreground">
-        Precedence: <strong>environment</strong> → <strong>collection</strong> → <strong>globals</strong>. Use <code className="font-mono">{"{{NAME}}"}</code>{" "}
-        in URLs, params, headers, auth and bodies.
+        Precedence:{" "}
+        <span className="var-token font-medium" data-state="environment">
+          environment
+        </span>{" "}
+        →{" "}
+        <span className="var-token font-medium" data-state="collection">
+          collection
+        </span>{" "}
+        →{" "}
+        <span className="var-token font-medium" data-state="global">
+          globals
+        </span>
+        . Variables are highlighted in their scope&apos;s colour. Use <code className="font-mono">{"{{NAME}}"}</code> in URLs, params, headers, auth and bodies.
       </p>
     </div>
   );

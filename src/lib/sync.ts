@@ -33,6 +33,7 @@ const SYNCED_KEYS = [
   "activeTabId",
   "history",
   "tokens",
+  "tokenTimers",
   "settings",
   "seeded",
   // not synced: `expanded` and `sidebarView` are per-device layout
