@@ -241,9 +241,9 @@ When a token is generated, either automatically on send or with *Get access toke
   - *Accelerated store* (`POST /accelerated-queries`) returns rows directly, but only for accelerated-store databases.
 - **Tools → XDM schema browser** lists tenant and global schemas and shows each one's full field tree. *Open as request* turns the call into a tab.
 
-AEP templates are **read-only**. Edit freely and use **Save copy…** to keep your version, or **Fork collection** from a collection's menu to get an editable copy of the whole thing.
+The AEP library is **yours to edit**: change params, headers, bodies, auth, folders or collection settings and press **Save**. Changes are stored in your account (and follow you to other machines); every new account starts from the default library. An edited collection is marked *edited* in the sidebar, and **Reset to default** in its ⋯ menu discards your changes. **Duplicate** copies a collection into *My collections*.
 
-> **Already have a token?** Paste it into `ACCESS_TOKEN` and turn off *Fetch token automatically* in the collection's Authorization settings (fork the collection first), or set the request's auth to *Bearer token* with `{{ACCESS_TOKEN}}`.
+> **Already have a token?** Paste it into `ACCESS_TOKEN` and turn off *Fetch token automatically* in the collection's Authorization settings, or set the request's auth to *Bearer token* with `{{ACCESS_TOKEN}}`.
 
 ## Environments and variables
 

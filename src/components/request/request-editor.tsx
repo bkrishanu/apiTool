@@ -51,6 +51,12 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
   const [showInherited, setShowInherited] = React.useState(false);
 
   const collection = collections.find((c) => c.id === tab.origin?.collectionId) ?? (tab.origin ? aepCollections[tab.origin.collectionId] : undefined);
+  // a tab restored from a library collection needs its template loaded so it can be edited and saved
+  const loadAepCollection = useRuntime((s) => s.loadAepCollection);
+  const originId = tab.origin?.collectionId;
+  React.useEffect(() => {
+    if (originId && !collection) void loadAepCollection(originId);
+  }, [originId, collection, loadAepCollection]);
   const { ancestors } = React.useMemo(() => requestContext(tab.origin), [tab.origin, collection]); // eslint-disable-line react-hooks/exhaustive-deps
   const effective = React.useMemo(() => resolveEffectiveAuth({ ...draft, auth: { type: "inherit" } }, ancestors, collection), [draft, ancestors, collection]);
 

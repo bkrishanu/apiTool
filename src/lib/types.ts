@@ -130,8 +130,10 @@ export interface Collection {
   headers: KeyValue[];
   variables: Variable[];
   items: TreeItem[];
-  /** Pre-loaded templates are read-only until forked. */
+  /** Not editable (e.g. a placeholder for a library collection that has not loaded yet). */
   readOnly?: boolean;
+  /** One of the AEP library collections (same id as the library entry). Stored in the workspace once edited. */
+  library?: boolean;
   source?: CollectionSource;
   createdAt: number;
   updatedAt: number;

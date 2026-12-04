@@ -184,3 +184,40 @@ test("protected endpoints need a session", async ({ request }) => {
   expect((await request.post("/api/proxy", { data: {} })).status()).toBe(401);
   expect((await request.post("/api/auth/password", { data: {} })).status()).toBe(401);
 });
+
+test("edits to the AEP library are saved per user; new users start from the default", async ({ page, browser }) => {
+  const username = randomUsername("lib");
+  await freshWorkspace(page, { username, password: "password123" });
+  const tree = sidebarTree(page, "AEP – Getting Started");
+
+  // the first-run tab is "Get access token" from the library — edit and save it in place
+  const url = page.getByLabel("Request URL");
+  const original = await url.inputValue();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  await url.fill(`${original}?mine=1`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(tree.getByText("edited", { exact: true })).toBeVisible();
+  // it stays in the library section, not under My collections
+  await expect(page.getByText("Create a collection to save requests")).toBeVisible();
+  await waitForSaved(page);
+
+  // same user on a second laptop sees the edited request
+  const laptop2 = await openLaptop(browser);
+  await signIn(laptop2.page, username, "password123");
+  await expect(laptop2.page.getByLabel("Request URL")).toHaveValue(`${original}?mine=1`);
+  await laptop2.ctx.close();
+
+  // a brand-new user gets the untouched default
+  const other = await openLaptop(browser);
+  await freshWorkspace(other.page);
+  await expect(other.page.getByLabel("Request URL")).toHaveValue(original);
+  await expect(sidebarTree(other.page, "AEP – Getting Started").getByText("edited", { exact: true })).toHaveCount(0);
+  await other.ctx.close();
+
+  // reset brings back the default
+  await tree.getByRole("button", { name: "Actions for AEP – Getting Started" }).click();
+  await page.getByRole("menuitem", { name: "Reset to default" }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(url).toHaveValue(original);
+  await expect(tree.getByText("edited", { exact: true })).toHaveCount(0);
+});

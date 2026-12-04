@@ -75,7 +75,7 @@ A running log of the decisions behind Ferry. Each entry records what was decided
   - Standard headers (`Authorization`, `x-api-key`, `x-gw-ims-org-id`, `x-sandbox-name`) are set once at **collection level**. Other required headers are kept per request. Missing `Accept` values are inferred from the description (e.g. `application/vnd.adobe.xed-id+json`, `application/vnd.api+json;revision=1`). Empty `Content-Type` / `Accept-Encoding` are dropped.
   - Request bodies use the spec's example, or a sample generated from the schema. Generated samples are flagged in the request docs.
   - Request ids are **deterministic** (hash of spec + method + path), so regenerating keeps open tabs and history links valid.
-- **Templates are read-only.** "Save copy…" saves an edited request into the user's own collection, and "Fork collection" copies a whole collection.
+- **Templates are read-only.** "Save copy…" saves an edited request into the user's own collection, and "Fork collection" copies a whole collection. *(Superseded by D27: the library is now editable per user.)*
 - **Getting Started collection:** "Get access token" (with a capture into `{{ACCESS_TOKEN}}`), "List sandboxes" (connection check) and "List tenant schemas".
 
 ## D7 — Authentication model
@@ -253,3 +253,12 @@ The user wants every person to set their own password and see their collections,
   - The suite now runs in accounts mode, and every test signs up its own user.
   - New tests cover: sign-up in the browser with the recovery-code step, a wrong invite code, **two laptops** (separate browser contexts) seeing the same collections and environment values in both directions, users isolated from each other, the conflict dialog, password reset with the recovery code (old password and reused code rejected), sign-out clearing the local copy and sign-in restoring it, and protected endpoints returning 401.
 - **Not tested:** the Postgres store against a real Neon database. It follows the same contract as the file store, and it gets its first real run when Neon is connected.
+
+## D27 — Editable AEP library, per user (copy-on-write)
+
+- **What users get:** every change to an AEP library collection (requests, params, folders, auth, headers, variables) can be saved. New accounts start from the default library.
+- **How:** library collections are still served from the static files in `public/aep/` (about 1 MB, loaded per collection on demand). The first edit to a collection stores the user's own copy, with the same id and `library: true`, in their workspace, so it is synced and encrypted like any other collection. Untouched collections cost nothing in the database.
+- **Why not copy the whole library into every account:** it would add about 1 MB to each workspace and to every sync, and users would never receive library updates.
+- **UI:** the copy stays in the AEP library section and is marked *edited*. **Reset to default** removes it: clean tabs show the default again, and tabs with unsaved edits stay open. **Duplicate** copies a collection into *My collections*.
+- **Trade-off:** an edited collection doesn't pick up later updates to Ferry's bundled library until it is reset.
+- **Path variables** have no enable checkbox, because they are always applied. An empty one shows a warning, since it can silently reach a different endpoint.

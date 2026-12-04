@@ -27,7 +27,7 @@ export function CommandPalette() {
   }, [open, aepIndex, loadAepCollection]);
 
   const requests = React.useMemo(() => {
-    const all = [...collections, ...Object.values(aepCollections)];
+    const all = [...collections, ...Object.values(aepCollections).filter((t) => !collections.some((c) => c.id === t.id))];
     return all.flatMap((c) => flattenRequests(c.items).map((r) => ({ ...r, collection: c })));
   }, [collections, aepCollections]);
 

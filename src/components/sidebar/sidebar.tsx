@@ -46,7 +46,10 @@ function SectionTitle({ children, action }: { children: React.ReactNode; action?
 }
 
 function CollectionsPanel({ filter }: { filter: string }) {
-  const collections = useWorkspace((s) => s.collections);
+  const allCollections = useWorkspace((s) => s.collections);
+  // edited AEP library collections live in the workspace but are shown in the library section
+  const collections = React.useMemo(() => allCollections.filter((c) => !c.library), [allCollections]);
+  const libraryCopies = React.useMemo(() => new Map(allCollections.filter((c) => c.library).map((c) => [c.id, c])), [allCollections]);
   const createCollection = useWorkspace((s) => s.createCollection);
   const aepIndex = useRuntime((s) => s.aepIndex);
   const aepIndexError = useRuntime((s) => s.aepIndexError);
@@ -92,7 +95,7 @@ function CollectionsPanel({ filter }: { filter: string }) {
         </SectionTitle>
         {collections.length === 0 ? (
           <div className="mx-2 rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground">
-            <p>Create a collection to save requests, or fork one from the AEP library below.</p>
+            <p>Create a collection to save requests, or import one. The AEP library below is yours to edit too.</p>
             <div className="mt-2 flex justify-center gap-1.5">
               <Button size="xs" variant="outline" onClick={newCollection}>
                 <Plus /> New
@@ -128,7 +131,7 @@ function CollectionsPanel({ filter }: { filter: string }) {
             {aepIndexError && <p className="px-2 text-xs text-destructive">Could not load the AEP library ({aepIndexError}).</p>}
             {!aepIndex && !aepIndexError && <p className="px-2 text-xs text-muted-foreground">Loading…</p>}
             {aepIndex?.collections.map((entry) => {
-              const loaded = aepCollections[entry.id];
+              const loaded = libraryCopies.get(entry.id) ?? aepCollections[entry.id];
               if (loaded) return <CollectionNode key={entry.id} collection={loaded} filter={filter} loading={aepLoading[entry.id]} />;
               if (filter.trim() && !entry.name.toLowerCase().includes(filter.trim().toLowerCase())) return null;
               return (

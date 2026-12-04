@@ -10,13 +10,13 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
-  GitFork,
   Library,
   Loader2,
   Lock,
   MoreHorizontal,
   Pencil,
   Play,
+  RotateCcw,
   Settings2,
   Trash2,
 } from "lucide-react";
@@ -31,9 +31,8 @@ import { countRequests, filterTree } from "@/lib/tree";
 import type { Collection, FolderItem, TreeItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/store/workspace";
-import { forkCollection } from "./fork";
 
-type MenuItemSpec = { label: string; icon: React.ReactNode; onSelect: () => void; destructive?: boolean } | "separator";
+type MenuItemSpec = { label: string; icon: React.ReactNode; onSelect: () => void; destructive?: boolean; disabled?: boolean } | "separator";
 
 function MenuItems({ items, kind }: { items: MenuItemSpec[]; kind: "dropdown" | "context" }) {
   const Item = kind === "dropdown" ? DropdownMenuItem : ContextMenuItem;
@@ -44,7 +43,7 @@ function MenuItems({ items, kind }: { items: MenuItemSpec[]; kind: "dropdown" | 
         it === "separator" ? (
           <Sep key={i} />
         ) : (
-          <Item key={i} onSelect={it.onSelect} variant={it.destructive ? "destructive" : "default"}>
+          <Item key={i} onSelect={it.onSelect} disabled={it.disabled} variant={it.destructive ? "destructive" : "default"}>
             {it.icon}
             {it.label}
           </Item>
@@ -187,8 +186,6 @@ function ItemNode({ item, depth, parentId, index, ctx }: { item: TreeItem; depth
     ? [
         ...(item.kind === "folder" ? [runFolder, { label: "View folder settings", icon: <Settings2 />, onSelect: () => dialogs.folder(colId, item.id) }] : []),
         { label: "View collection settings", icon: <Settings2 />, onSelect: () => dialogs.collection(colId) },
-        "separator" as const,
-        { label: "Fork collection to edit", icon: <GitFork />, onSelect: () => void forkCollection(ctx.collection) },
       ]
     : item.kind === "folder"
       ? [
@@ -337,13 +334,48 @@ export function CollectionNode({
     },
   };
   const drop = useDropTarget(ctx, { id: null, kind: "collection", parentId: null, index: 0 });
+  const library = !!collection.library;
+  // an edited library collection is stored in the workspace; an untouched one is served from the defaults
+  const customized = useWorkspace((s) => library && s.collections.some((c) => c.id === collection.id));
+  const removeItem: MenuItemSpec = library
+    ? {
+        label: "Reset to default",
+        icon: <RotateCcw />,
+        destructive: true,
+        disabled: !customized,
+        onSelect: async () => {
+          const ok = await dialogs.confirm({
+            title: `Reset “${collection.name}” to default?`,
+            description: "All your changes to this AEP library collection (requests, params, folders, settings and variables) will be discarded.",
+            confirmText: "Reset",
+            destructive: true,
+          });
+          if (ok) {
+            ws().resetLibraryCollection(collection.id);
+            toast.success(`“${collection.name}” is back to the default`);
+          }
+        },
+      }
+    : {
+        label: "Delete",
+        icon: <Trash2 />,
+        destructive: true,
+        onSelect: async () => {
+          const ok = await dialogs.confirm({
+            title: `Delete “${collection.name}”?`,
+            description: `All ${countRequests(collection.items)} request(s) in it will be deleted.`,
+            confirmText: "Delete",
+            destructive: true,
+          });
+          if (ok) ws().deleteCollection(collection.id);
+        },
+      };
 
   const runCollection: MenuItemSpec = { label: "Run collection…", icon: <Play />, onSelect: () => void dialogs.runner(collection.id) };
   const menu: MenuItemSpec[] = readOnly
     ? [
         runCollection,
         { label: "View settings", icon: <Settings2 />, onSelect: () => dialogs.collection(collection.id) },
-        { label: "Fork to my collections", icon: <GitFork />, onSelect: () => void forkCollection(collection) },
         { label: "Export", icon: <Download />, onSelect: () => downloadJson(exportCollection(collection), `${slugify(collection.name)}.collection.json`) },
       ]
     : [
@@ -377,20 +409,7 @@ export function CollectionNode({
           },
         },
         "separator",
-        {
-          label: "Delete",
-          icon: <Trash2 />,
-          destructive: true,
-          onSelect: async () => {
-            const ok = await dialogs.confirm({
-              title: `Delete “${collection.name}”?`,
-              description: `All ${countRequests(collection.items)} request(s) in it will be deleted.`,
-              confirmText: "Delete",
-              destructive: true,
-            });
-            if (ok) ws().deleteCollection(collection.id);
-          },
-        },
+        removeItem,
       ];
 
   if (filtering && items.length === 0 && !collection.name.toLowerCase().includes(filter.trim().toLowerCase())) return null;
@@ -409,8 +428,13 @@ export function CollectionNode({
           {...drop.handlers}
         >
           <ChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
-          <Library className={cn("size-3.5 shrink-0", readOnly ? "text-primary" : "text-muted-foreground")} />
+          <Library className={cn("size-3.5 shrink-0", readOnly || library ? "text-primary" : "text-muted-foreground")} />
           <span className="min-w-0 flex-1 truncate">{collection.name}</span>
+          {customized && (
+            <span className="shrink-0 text-[10px] font-normal text-muted-foreground" title="You have changed this collection. Reset to default from the ⋯ menu.">
+              edited
+            </span>
+          )}
           {readOnly && <Lock className="size-3 shrink-0 text-muted-foreground/70" />}
           <MoreButton items={menu} label={`Actions for ${collection.name}`} />
         </TreeRow>

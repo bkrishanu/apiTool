@@ -19,6 +19,7 @@ import type {
   VariableScope,
 } from "@/lib/types";
 import { createDebouncedIdbStorage } from "./idb-storage";
+import { useRuntime } from "./runtime";
 
 export type SidebarView = "collections" | "environments" | "history";
 
@@ -41,6 +42,8 @@ export interface WorkspaceState {
   addCollection: (col: Collection) => string;
   updateCollection: (id: string, patch: Partial<Omit<Collection, "id">>) => void;
   deleteCollection: (id: string) => void;
+  /** Drop the user's edits to an AEP library collection and go back to the default. */
+  resetLibraryCollection: (id: string) => void;
   duplicateCollection: (id: string) => void;
   addItem: (collectionId: string, parentId: string | null, item: TreeItem) => void;
   updateItem: (collectionId: string, itemId: string, fn: (item: TreeItem) => TreeItem) => void;
@@ -106,6 +109,24 @@ function touch(c: Collection): Collection {
   return { ...c, updatedAt: Date.now() };
 }
 
+/**
+ * AEP library collections are copy-on-write: they are served from static files until the user changes
+ * something, then the user's own copy (same id, `library: true`) is stored — and synced — in the workspace.
+ * New accounts therefore start with the default library, and every edit is kept per user.
+ */
+function ensureLibraryCopy(...ids: (string | undefined)[]) {
+  for (const id of ids) {
+    if (!id) continue;
+    const s = useWorkspace.getState();
+    if (s.collections.some((c) => c.id === id)) continue;
+    const template = useRuntime.getState().aepCollections[id];
+    if (!template) continue;
+    const copy: Collection = { ...structuredClone(template), library: true, updatedAt: Date.now() };
+    delete copy.readOnly;
+    useWorkspace.setState({ collections: [...s.collections, copy] });
+  }
+}
+
 function upsertVar(list: Variable[], key: string, value: string, secret?: boolean): Variable[] {
   const idx = list.findIndex((v) => v.key === key);
   if (idx >= 0) {
@@ -142,7 +163,10 @@ export const useWorkspace = create<WorkspaceState>()(
         set((s) => ({ collections: [...s.collections, col], expanded: { ...s.expanded, [col.id]: true } }));
         return col.id;
       },
-      updateCollection: (id, patch) => set((s) => ({ collections: s.collections.map((c) => (c.id === id ? touch({ ...c, ...patch }) : c)) })),
+      updateCollection: (id, patch) => {
+        ensureLibraryCopy(id);
+        set((s) => ({ collections: s.collections.map((c) => (c.id === id ? touch({ ...c, ...patch }) : c)) }));
+      },
       deleteCollection: (id) =>
         set((s) => {
           const tabs = s.tabs
@@ -154,8 +178,24 @@ export const useWorkspace = create<WorkspaceState>()(
             activeTabId: tabs.some((t) => t.id === s.activeTabId) ? s.activeTabId : (tabs.at(-1)?.id ?? null),
           };
         }),
+      resetLibraryCollection: (id) =>
+        set((s) => {
+          const template = useRuntime.getState().aepCollections[id];
+          // clean tabs show the default again; unsaved edits stay open (detached if their request is gone)
+          const tabs = s.tabs.flatMap((t) => {
+            if (t.origin?.collectionId !== id) return [t];
+            const req = template ? findItem(template.items, t.origin.requestId) : undefined;
+            if (req?.kind === "request") return [t.dirty ? t : { ...t, draft: cloneRequest(req, true) }];
+            return t.dirty ? [{ ...t, origin: undefined }] : [];
+          });
+          return {
+            collections: s.collections.filter((c) => !(c.id === id && c.library)),
+            tabs,
+            activeTabId: tabs.some((t) => t.id === s.activeTabId) ? s.activeTabId : (tabs.at(-1)?.id ?? null),
+          };
+        }),
       duplicateCollection: (id) => {
-        const src = get().collections.find((c) => c.id === id);
+        const src = get().collections.find((c) => c.id === id) ?? useRuntime.getState().aepCollections[id];
         if (!src) return;
         const copy = newCollection(`${src.name} (copy)`, {
           description: src.description,
@@ -167,12 +207,15 @@ export const useWorkspace = create<WorkspaceState>()(
         });
         get().addCollection(copy);
       },
-      addItem: (collectionId, parentId, item) =>
+      addItem: (collectionId, parentId, item) => {
+        ensureLibraryCopy(collectionId);
         set((s) => ({
           collections: s.collections.map((c) => (c.id === collectionId ? touch({ ...c, items: insertItem(c.items, parentId, item) }) : c)),
           expanded: { ...s.expanded, [collectionId]: true, ...(parentId ? { [parentId]: true } : {}) },
-        })),
-      updateItem: (collectionId, itemId, fn) =>
+        }));
+      },
+      updateItem: (collectionId, itemId, fn) => {
+        ensureLibraryCopy(collectionId);
         set((s) => {
           let renamed: TreeItem | undefined;
           const collections = s.collections.map((c) => {
@@ -194,8 +237,10 @@ export const useWorkspace = create<WorkspaceState>()(
               : t,
           );
           return { collections, tabs };
-        }),
-      deleteItem: (collectionId, itemId) =>
+        });
+      },
+      deleteItem: (collectionId, itemId) => {
+        ensureLibraryCopy(collectionId);
         set((s) => {
           const col = s.collections.find((c) => c.id === collectionId);
           if (!col) return {};
@@ -214,8 +259,10 @@ export const useWorkspace = create<WorkspaceState>()(
             tabs,
             activeTabId: tabs.some((t) => t.id === s.activeTabId) ? s.activeTabId : (tabs.at(-1)?.id ?? null),
           };
-        }),
-      duplicateItem: (collectionId, itemId) =>
+        });
+      },
+      duplicateItem: (collectionId, itemId) => {
+        ensureLibraryCopy(collectionId);
         set((s) => ({
           collections: s.collections.map((c) => {
             if (c.id !== collectionId) return c;
@@ -226,8 +273,10 @@ export const useWorkspace = create<WorkspaceState>()(
             copy.name = `${item.name} (copy)`;
             return touch({ ...c, items: insertItem(c.items, loc.parentId, copy, loc.index + 1) });
           }),
-        })),
-      moveItem: (fromCollectionId, itemId, toCollectionId, parentId, index) =>
+        }));
+      },
+      moveItem: (fromCollectionId, itemId, toCollectionId, parentId, index) => {
+        ensureLibraryCopy(fromCollectionId, toCollectionId);
         set((s) => {
           if (parentId === itemId) return {};
           const from = s.collections.find((c) => c.id === fromCollectionId);
@@ -252,7 +301,8 @@ export const useWorkspace = create<WorkspaceState>()(
             return c;
           });
           return { collections, tabs };
-        }),
+        });
+      },
       newRequestIn: (collectionId, parentId) => {
         const req = newRequest();
         get().addItem(collectionId, parentId, req);
@@ -315,7 +365,8 @@ export const useWorkspace = create<WorkspaceState>()(
         const s = get();
         const tab = s.tabs.find((t) => t.id === tabId);
         if (!tab?.origin) return false;
-        const col = s.collections.find((c) => c.id === tab.origin!.collectionId);
+        ensureLibraryCopy(tab.origin.collectionId);
+        const col = get().collections.find((c) => c.id === tab.origin!.collectionId);
         if (!col || col.readOnly || !findItem(col.items, tab.origin.requestId)) return false;
         const saved = cloneRequest(tab.draft, true);
         saved.id = tab.origin.requestId;
@@ -368,7 +419,8 @@ export const useWorkspace = create<WorkspaceState>()(
         let target: VariableScope = scope;
         if (target === "environment" && !hasEnv) target = opts?.collectionId ? "collection" : "global";
         if (target === "collection") {
-          const col = s.collections.find((c) => c.id === opts?.collectionId);
+          ensureLibraryCopy(opts?.collectionId);
+          const col = get().collections.find((c) => c.id === opts?.collectionId);
           if (!col || col.readOnly) target = hasEnv ? "environment" : "global";
         }
         if (target === "environment") {

@@ -89,7 +89,9 @@ export const useRuntime = create<RuntimeState>()((set, get) => ({
         const res = await fetch(`/aep/${entry.file}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const col = (await res.json()) as Collection;
-        col.readOnly = true;
+        // library collections are editable per user (copy-on-write, see ensureLibraryCopy in the workspace store)
+        delete col.readOnly;
+        col.library = true;
         set((s) => ({ aepCollections: { ...s.aepCollections, [id]: col } }));
         return col;
       } catch {
