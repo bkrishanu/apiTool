@@ -35,6 +35,7 @@ const SYNCED_KEYS = [
   "tokens",
   "tokenTimers",
   "settings",
+  "counters",
   "seeded",
   // not synced: `expanded` and `sidebarView` are per-device layout
 ] as const satisfies readonly (keyof WorkspaceState)[];

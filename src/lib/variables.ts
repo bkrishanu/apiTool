@@ -142,12 +142,68 @@ export function zonedNow(timeZone: string, date = new Date()): string {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}${offset < 0 ? "-" : "+"}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
 }
 
+/* ------------------------------------------------------------------ */
+/* Counters: {{$counter}} / {{$counter:name}} count up by one per send */
+/* ------------------------------------------------------------------ */
+
+/** The counter variable: {{$counter}} is the default counter, {{$counter:orders}} a named one. */
+export const COUNTER_VARIABLE = "$counter";
+const COUNTER_PREFIX = "$counter:";
+export const DEFAULT_COUNTER = "default";
+const COUNTER_NAME = /^[\w.-]{1,64}$/;
+
+/** The counter a variable name refers to ("default" for $counter), or undefined when it is not a counter. */
+export function counterName(name: string): string | undefined {
+  if (name === COUNTER_VARIABLE) return DEFAULT_COUNTER;
+  if (!name.startsWith(COUNTER_PREFIX)) return undefined;
+  const n = name.slice(COUNTER_PREFIX.length);
+  return COUNTER_NAME.test(n) ? n : undefined;
+}
+
+/** The {{variable}} name for a counter. */
+export function counterVariable(counter: string): string {
+  return counter === DEFAULT_COUNTER ? COUNTER_VARIABLE : `${COUNTER_PREFIX}${counter}`;
+}
+
+export interface CounterSource {
+  /** Count up and return the new value (1 on the first send). */
+  next: (counter: string) => number;
+  /** The value the next send will use, without counting. */
+  peek: (counter: string) => number;
+}
+
+const memoryCounters = new Map<string, number>();
+let counterSource: CounterSource = {
+  next: (c) => {
+    const n = (memoryCounters.get(c) ?? 0) + 1;
+    memoryCounters.set(c, n);
+    return n;
+  },
+  peek: (c) => (memoryCounters.get(c) ?? 0) + 1,
+};
+
+/** The workspace store registers itself here so counters persist (and reset) with the workspace. */
+export function setCounterSource(source: CounterSource) {
+  counterSource = source;
+}
+
+export function peekCounter(counter: string): number {
+  return counterSource.peek(counter);
+}
+
 /** Values the "Generate" menus can produce, either fixed now or as a {{$variable}} regenerated on every send. */
 export const GENERATORS = {
   utc: { label: "UTC time", example: "2026-12-05T14:30:00Z", variable: "$utcTimestamp", make: () => utcNow() },
   epoch: { label: "Epoch (seconds)", example: "1796481000", variable: "$timestamp", make: () => String(Math.floor(Date.now() / 1000)) },
   epochMs: { label: "Epoch (milliseconds)", example: "1796481000000", variable: "$epochMs", make: () => String(Date.now()) },
   uuid: { label: "UUID", example: "3f2b…-…", variable: "$randomUUID", make: () => crypto.randomUUID() },
+  counter: {
+    label: "Counter (1, 2, 3…)",
+    example: "1, 2, 3…",
+    variable: COUNTER_VARIABLE,
+    make: () => String(peekCounter(DEFAULT_COUNTER)),
+    dynamicOnly: true,
+  },
 } as const;
 export type GeneratorKind = keyof typeof GENERATORS;
 export const GENERATOR_KINDS = Object.keys(GENERATORS) as GeneratorKind[];
@@ -157,7 +213,12 @@ export interface Generator {
   example: string;
   variable: string;
   make: () => string;
+  /** Only makes sense as a {{$variable}} (a counter counts sends), so "Fixed value" menus leave it out. */
+  dynamicOnly?: boolean;
 }
+
+/** The generators a "Fixed value" menu offers. */
+export const FIXED_GENERATOR_KINDS = GENERATOR_KINDS.filter((k) => !(GENERATORS[k] as Generator).dynamicOnly);
 
 /** Prefix of the dynamic variable for the current time in a time zone: {{$datetime:Asia/Kolkata}}. */
 export const ZONED_DATETIME_PREFIX = "$datetime:";
@@ -180,7 +241,7 @@ const DYNAMIC: Record<string, () => string> = {
   $randomInt: () => String(Math.floor(Math.random() * 1001)),
 };
 
-export const DYNAMIC_VARIABLES = Object.keys(DYNAMIC);
+export const DYNAMIC_VARIABLES = [...Object.keys(DYNAMIC), COUNTER_VARIABLE];
 
 function zonedVariableZone(name: string): string | undefined {
   if (!name.startsWith(ZONED_DATETIME_PREFIX)) return undefined;
@@ -189,12 +250,23 @@ function zonedVariableZone(name: string): string | undefined {
 }
 
 export function isDynamic(name: string): boolean {
-  return name in DYNAMIC || zonedVariableZone(name) !== undefined;
+  return name in DYNAMIC || zonedVariableZone(name) !== undefined || counterName(name) !== undefined;
 }
 
-/** A fresh value for a dynamic variable ($guid, $datetime:Europe/Paris, …); undefined if it is not one. */
-export function dynamicValue(name: string): string | undefined {
+/**
+ * A fresh value for a dynamic variable ($guid, $datetime:Europe/Paris, $counter, …); undefined if it is not one.
+ * A counter counts up once per `counters` map, so every {{$counter}} in one request gets the same number.
+ */
+export function dynamicValue(name: string, counters?: Map<string, string>): string | undefined {
   if (name in DYNAMIC) return DYNAMIC[name]();
+  const counter = counterName(name);
+  if (counter !== undefined) {
+    const seen = counters?.get(counter);
+    if (seen !== undefined) return seen;
+    const value = String(counterSource.next(counter));
+    counters?.set(counter, value);
+    return value;
+  }
   const tz = zonedVariableZone(name);
   return tz === undefined ? undefined : zonedNow(tz);
 }
@@ -204,13 +276,15 @@ export interface InterpolateOptions {
   secretReplacer?: (name: string) => string;
   /** Do not resolve dynamic ($guid…) variables. */
   keepDynamic?: boolean;
+  /** Counter values already used by this request (filled in as counters are read). */
+  counters?: Map<string, string>;
 }
 
 /** Replace {{vars}}. Unknown variables are left untouched. Resolves nested references up to depth 5. */
 export function interpolate(input: string, vars: VarMap, opts: InterpolateOptions = {}, depth = 0): string {
   if (!input || !input.includes("{{")) return input;
   return input.replace(VAR_PATTERN, (whole, name: string) => {
-    if (isDynamic(name)) return opts.keepDynamic ? whole : dynamicValue(name)!;
+    if (isDynamic(name)) return opts.keepDynamic ? whole : dynamicValue(name, opts.counters)!;
     const entry = vars.get(name);
     if (!entry) return whole;
     if (entry.secret && opts.secretReplacer) return opts.secretReplacer(name);

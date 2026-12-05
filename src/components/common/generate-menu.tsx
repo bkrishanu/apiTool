@@ -1,23 +1,22 @@
 "use client";
 
 import * as React from "react";
-import { Globe, Sparkles } from "lucide-react";
+import { Globe, RotateCcw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { generator, GENERATOR_KINDS, isUtcZone, localTimeZone, timeZones, type GeneratorKind } from "@/lib/variables";
+import { DEFAULT_COUNTER, FIXED_GENERATOR_KINDS, generator, GENERATOR_KINDS, isUtcZone, localTimeZone, timeZones, type GeneratorKind } from "@/lib/variables";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/store/workspace";
 
@@ -45,14 +44,52 @@ export function useTimeZoneOptions() {
   }, []);
 }
 
-/** Submenu to pick the time zone; picking one keeps the menu open so the time can be generated next. */
-function TimeZoneSub({ value, onChange }: { value: string; onChange: (tz: string) => void }) {
+/** The value the next send gives {{$counter}}, and a reset back to 1. */
+export function useCounter(name = DEFAULT_COUNTER): { next: number; reset: () => void } {
+  const last = useWorkspace((s) => s.counters[name] ?? 0);
+  const resetCounter = useWorkspace((s) => s.resetCounter);
+  return { next: last + 1, reset: React.useCallback(() => resetCounter(name), [resetCounter, name]) };
+}
+
+const normalizeZone = (s: string) => s.toLowerCase().replace(/[_\s]+/g, " ");
+/** Plain "contains" matching (fuzzy matching finds too many zones); "new york" finds America/New_York. */
+const matchZone = (value: string, search: string) => (normalizeZone(value).includes(normalizeZone(search.trim())) ? 1 : 0);
+
+/**
+ * Searchable list of time zones: type part of a name ("kolkata", "new_york", "paris") to narrow it.
+ * Used in the Generate menus and the body Generate popover.
+ */
+export function TimeZoneSearch({ value, onChange, autoFocus }: { value: string; onChange: (tz: string) => void; autoFocus?: boolean }) {
   const { local, rest } = useTimeZoneOptions();
   const item = (tz: string, label = tz) => (
-    <DropdownMenuRadioItem key={tz} value={tz} onSelect={(e) => e.preventDefault()} className="text-xs">
-      {label}
-    </DropdownMenuRadioItem>
+    <CommandItem key={tz} value={tz} data-checked={tz === value} onSelect={() => onChange(tz)} className="text-xs">
+      <span className="truncate">{label}</span>
+    </CommandItem>
   );
+  return (
+    <Command
+      filter={matchZone}
+      // keep the surrounding menu from treating typed letters / arrows as its own shortcuts
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") e.stopPropagation();
+      }}
+    >
+      <CommandInput autoFocus={autoFocus} placeholder="Search time zones" aria-label="Search time zones" className="text-xs" />
+      <CommandList className="max-h-64">
+        <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">No time zone matches.</CommandEmpty>
+        <CommandGroup>
+          {item("UTC")}
+          {local && item(local, `${local} (this device)`)}
+        </CommandGroup>
+        <CommandSeparator />
+        <CommandGroup>{rest.map((tz) => item(tz))}</CommandGroup>
+      </CommandList>
+    </Command>
+  );
+}
+
+/** Submenu to pick the time zone, with a search box; picking one keeps the menu open so the time can be generated next. */
+function TimeZoneSub({ value, onChange }: { value: string; onChange: (tz: string) => void }) {
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger className="text-xs" aria-label={`Time zone: ${value}`}>
@@ -60,13 +97,8 @@ function TimeZoneSub({ value, onChange }: { value: string; onChange: (tz: string
         Time zone
         <span className="ml-auto max-w-40 truncate pl-4 font-mono text-[11px] text-muted-foreground">{value}</span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="max-h-80 w-64 overflow-y-auto">
-        <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-          {item("UTC")}
-          {local && item(local, `${local} (this device)`)}
-          <DropdownMenuSeparator />
-          {rest.map((tz) => item(tz))}
-        </DropdownMenuRadioGroup>
+      <DropdownMenuSubContent className="w-64 p-0">
+        <TimeZoneSearch value={value} onChange={onChange} autoFocus />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );
@@ -75,12 +107,13 @@ function TimeZoneSub({ value, onChange }: { value: string; onChange: (tz: string
 /** The menu items: the time zone, one group of fixed values, one of dynamic variables. */
 export function GenerateItems({ onPick }: { onPick: (kind: GeneratorKind, mode: GenerateMode, timeZone: string) => void }) {
   const [tz, setTz] = useGenerateTimeZone();
+  const counter = useCounter();
   return (
     <>
       <TimeZoneSub value={tz} onChange={setTz} />
       <DropdownMenuSeparator />
       <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">Fixed value (generated now)</DropdownMenuLabel>
-      {GENERATOR_KINDS.map((k) => {
+      {FIXED_GENERATOR_KINDS.map((k) => {
         const g = generator(k, tz);
         return (
           <DropdownMenuItem key={`f-${k}`} onSelect={() => onPick(k, "fixed", tz)} className="justify-between gap-6">
@@ -100,11 +133,25 @@ export function GenerateItems({ onPick }: { onPick: (kind: GeneratorKind, mode: 
           </DropdownMenuItem>
         );
       })}
+      <DropdownMenuItem
+        onSelect={(e) => {
+          e.preventDefault();
+          counter.reset();
+        }}
+        disabled={counter.next === 1}
+        className="justify-between gap-6 text-xs"
+      >
+        <span className="flex items-center gap-2">
+          <RotateCcw className="text-muted-foreground" />
+          Reset counter
+        </span>
+        <span className="shrink-0 text-[11px] text-muted-foreground">next send: {counter.next}</span>
+      </DropdownMenuItem>
     </>
   );
 }
 
-/** Small per-row button: generate a date-time (UTC or a chosen time zone), epoch time or UUID for that row's value. */
+/** Small per-row button: generate a date-time (UTC or a chosen time zone), epoch time, UUID or counter for that row's value. */
 export function GenerateButton({ target, onGenerate, className }: { target: string; onGenerate: (text: string) => void; className?: string }) {
   const label = `Generate value for ${target || "this row"}`;
   return (
@@ -117,7 +164,7 @@ export function GenerateButton({ target, onGenerate, className }: { target: stri
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent>Generate date-time / epoch / UUID</TooltipContent>
+        <TooltipContent>Generate date-time / epoch / UUID / counter</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-96">
         <DropdownMenuLabel className="truncate text-xs">

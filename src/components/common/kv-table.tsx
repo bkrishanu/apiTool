@@ -1,9 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { Eye, EyeOff, KeyRound, ListChecks, Trash2, TextCursorInput } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, KeyRound, ListChecks, Trash2, TextCursorInput } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ResolvedValue, VarInput } from "./var-input";
@@ -29,6 +38,8 @@ export interface KeyValueTableProps<T extends Row> {
   /** Fixed keys (path variables): keys are not editable and rows cannot be added/removed. */
   fixedKeys?: boolean;
   keySuggestions?: string[];
+  /** Standard values for a row's key (e.g. Content-Type → application/json), offered in a pick list beside the value. */
+  valueSuggestions?: (key: string) => string[] | undefined;
   /** Allow toggling a "key: value" text editor. */
   bulkEdit?: boolean;
   emptyHint?: React.ReactNode;
@@ -104,6 +115,40 @@ function ResizeHandle({ label, onDrag, onReset }: { label: string; onDrag: (dx: 
   );
 }
 
+/** Chevron beside a value: pick one of the standard values for this key; typing any other value still works. */
+function ValuePicker({ name, values, current, onPick }: { name: string; values: string[]; current: string; onPick: (value: string) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={`Choose a value for ${name}`}
+          title="Choose a standard value (or type your own)"
+          className="mr-1 shrink-0 text-muted-foreground"
+        >
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-80 w-80 overflow-y-auto">
+        <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
+          Standard values for <code className="font-mono">{name}</code> · or type your own
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup value={current} onValueChange={onPick}>
+          {values.map((v) => (
+            <DropdownMenuRadioItem key={v} value={v} className="font-mono text-xs">
+              <span className="truncate" title={v}>
+                {v}
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function defaultRow(): Row {
   return { id: newId(), key: "", value: "", enabled: true };
 }
@@ -138,6 +183,7 @@ export function KeyValueTable<T extends Row>({
   readOnly,
   fixedKeys,
   keySuggestions,
+  valueSuggestions,
   bulkEdit = true,
   emptyHint,
   makeRow,
@@ -305,6 +351,7 @@ export function KeyValueTable<T extends Row>({
               const isGhost = row === ghost;
               const isSecret = !!row.secret;
               const set = (patch: Partial<T>) => (isGhost ? addFromGhost(patch) : update(row.id, patch));
+              const picks = editable && !isSecret && row.key ? valueSuggestions?.(row.key) : undefined;
               return (
                 <tr key={row.id} className={cn("group border-b last:border-b-0", toggles && !row.enabled && !isGhost && "text-muted-foreground")}>
                   {toggles && (
@@ -341,16 +388,20 @@ export function KeyValueTable<T extends Row>({
                     {!editable ? (
                       <div className="px-2.5 py-1.5 font-mono text-[12.5px]">{isSecret ? "••••••••" : <ResolvedValue value={row.value} vars={vars} />}</div>
                     ) : (
-                      <VarInput
-                        bare
-                        size="md"
-                        vars={vars}
-                        value={row.value}
-                        masked={isSecret && !revealed[row.id]}
-                        placeholder=""
-                        onValueChange={(v) => set({ value: v } as Partial<T>)}
-                        aria-label={valuePlaceholder}
-                      />
+                      <div className="flex items-center">
+                        <VarInput
+                          bare
+                          size="md"
+                          vars={vars}
+                          value={row.value}
+                          masked={isSecret && !revealed[row.id]}
+                          placeholder={picks && !row.value ? "Choose or type a value" : ""}
+                          onValueChange={(v) => set({ value: v } as Partial<T>)}
+                          aria-label={valuePlaceholder}
+                          className="flex-1"
+                        />
+                        {picks && <ValuePicker name={row.key} values={picks} current={row.value} onPick={(v) => set({ value: v } as Partial<T>)} />}
+                      </div>
                     )}
                   </td>
                   {descriptions && (

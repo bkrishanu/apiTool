@@ -178,7 +178,10 @@ test("generated date-times follow the time zone chosen in the same Generate menu
 
   await page.getByRole("button", { name: "Generate value for ts" }).click();
   await page.getByRole("menuitem", { name: /^Time zone/ }).hover();
-  await page.getByRole("menuitemradio", { name: /^Asia\/Kathmandu/ }).click();
+  // a search box narrows the long list of zones
+  await page.getByRole("combobox", { name: "Search time zones" }).fill("kathm");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: /^Asia\/Kathmandu/ }).click();
   // the menu stays open and its date-time items now use that zone
   await page
     .getByRole("menuitem", { name: /^Time \(Asia\/Kathmandu\)/ })
@@ -197,15 +200,56 @@ test("generated date-times follow the time zone chosen in the same Generate menu
   await page.locator(".cm-content").fill('{"timestamp": ""}');
   await page.getByRole("button", { name: "Generate a value for a body attribute" }).click();
   await page.getByRole("option", { name: /timestamp/ }).click();
-  await expect(page.getByRole("combobox", { name: "Time zone" })).toContainText("Asia/Kathmandu");
+  await expect(page.getByRole("button", { name: "Time zone" })).toContainText("Asia/Kathmandu");
   await page.getByRole("button", { name: "Time (Asia/Kathmandu)" }).click();
   await expect(page.locator(".cm-content")).toContainText(/"timestamp": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:45"/);
   await page.getByRole("button", { name: "Generate a value for a body attribute" }).click();
   await page.getByRole("option", { name: /timestamp/ }).click();
-  await page.getByRole("combobox", { name: "Time zone" }).click();
+  await page.getByRole("button", { name: "Time zone" }).click();
+  await page.getByRole("combobox", { name: "Search time zones" }).fill("utc");
   await page.getByRole("option", { name: "UTC", exact: true }).click();
   await page.getByRole("button", { name: "UTC time" }).click();
   await expect(page.locator(".cm-content")).toContainText(/"timestamp": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/);
+});
+
+test("a counter goes up by one on every send and can be reset", async ({ page }) => {
+  const seen = await mockProxy(page, () => ({ body: {} }));
+  await freshWorkspace(page);
+  await page.keyboard.press("Alt+t");
+  await page.getByLabel("Request URL").fill("https://api.example.com/people?name=x");
+  await page.getByRole("button", { name: "Generate value for name" }).click();
+  await page.getByRole("menuitem", { name: /\{\{\$counter\}\}/ }).click();
+  await expect(page.getByLabel("Request URL")).toHaveValue("https://api.example.com/people?name={{$counter}}");
+
+  const sendAndExpect = async (n: number) => {
+    const before = seen.length;
+    // send from the URL field (focus returns to the Generate button after a menu pick, where Enter would reopen it)
+    await page.getByLabel("Request URL").press("Control+Enter");
+    await expect.poll(() => seen.length).toBe(before + 1);
+    expect(seen[seen.length - 1].url).toBe(`https://api.example.com/people?name=${n}`);
+  };
+  await sendAndExpect(1);
+  await sendAndExpect(2);
+
+  await page.getByRole("button", { name: "Generate value for name" }).click();
+  await expect(page.getByRole("menuitem", { name: /Reset counter/ })).toContainText("next send: 3");
+  await page.getByRole("menuitem", { name: /Reset counter/ }).click();
+  await expect(page.getByRole("menuitem", { name: /Reset counter/ })).toContainText("next send: 1");
+  await page.keyboard.press("Escape");
+  await sendAndExpect(1);
+});
+
+test("header values can be picked from a standard list or typed", async ({ page }) => {
+  await freshWorkspace(page);
+  await page.keyboard.press("Alt+t");
+  await page.getByRole("tab", { name: /^Headers/ }).click();
+  await page.getByRole("combobox", { name: "Key" }).last().fill("Accept");
+  await page.getByRole("button", { name: "Choose a value for Accept" }).click();
+  await page.getByRole("menuitemradio", { name: "application/xml", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Value" }).first()).toHaveValue("application/xml");
+  // anything else can still be typed
+  await page.getByRole("textbox", { name: "Value" }).first().fill("application/vnd.custom+json");
+  await expect(page.getByRole("textbox", { name: "Value" }).first()).toHaveValue("application/vnd.custom+json");
 });
 
 test("one place to create environments and one Import", async ({ page }) => {

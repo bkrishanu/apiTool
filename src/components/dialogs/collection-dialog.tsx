@@ -12,7 +12,7 @@ import { KeyValueTable } from "@/components/common/kv-table";
 import { ReadOnlyNotice } from "./read-only-notice";
 import { AuthEditor } from "@/components/request/auth-editor";
 import { useVarMap } from "@/hooks/use-vars";
-import { COMMON_HEADERS } from "@/lib/header-names";
+import { COMMON_HEADERS, headerValueSuggestions } from "@/lib/header-names";
 import { useRuntime } from "@/store/runtime";
 import { useWorkspace } from "@/store/workspace";
 
@@ -101,6 +101,7 @@ export function CollectionDialog({ id, onClose }: { id: string; onClose: () => v
                 rows={col.headers}
                 vars={vars}
                 keySuggestions={COMMON_HEADERS}
+                valueSuggestions={headerValueSuggestions}
                 readOnly={ro}
                 onChange={ro ? undefined : (headers) => update(id, { headers })}
               />

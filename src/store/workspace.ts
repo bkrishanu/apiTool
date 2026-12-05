@@ -20,6 +20,7 @@ import type {
   VariableScope,
 } from "@/lib/types";
 import { createDebouncedIdbStorage } from "./idb-storage";
+import { setCounterSource } from "@/lib/variables";
 import { useRuntime } from "./runtime";
 
 export type SidebarView = "collections" | "environments" | "history";
@@ -36,6 +37,8 @@ export interface WorkspaceState {
   /** Keyed by `${environmentId ?? "none"}|${variable ?? label}`. */
   tokenTimers: Record<string, TokenTimer>;
   settings: Settings;
+  /** Last value each {{$counter}} sent, by counter name ("default" for {{$counter}}). */
+  counters: Record<string, number>;
   expanded: Record<string, boolean>;
   sidebarView: SidebarView;
   seeded: boolean;
@@ -95,6 +98,10 @@ export interface WorkspaceState {
   recordTokenTimer: (timer: TokenTimer) => void;
   clearTokenTimer: (key: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  /** Count a counter up and return its new value. */
+  nextCounter: (name: string) => number;
+  /** Start a counter (or, with no name, every counter) again from 1. */
+  resetCounter: (name?: string) => void;
   setExpanded: (id: string, open: boolean) => void;
   setSidebarView: (view: SidebarView) => void;
   markSeeded: () => void;
@@ -156,6 +163,7 @@ export const useWorkspace = create<WorkspaceState>()(
       tokens: {},
       tokenTimers: {},
       settings: DEFAULT_SETTINGS,
+      counters: {},
       expanded: {},
       sidebarView: "collections",
       seeded: false,
@@ -469,6 +477,18 @@ export const useWorkspace = create<WorkspaceState>()(
           return { tokenTimers };
         }),
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+      nextCounter: (name) => {
+        const value = (get().counters[name] ?? 0) + 1;
+        set((s) => ({ counters: { ...s.counters, [name]: value } }));
+        return value;
+      },
+      resetCounter: (name) =>
+        set((s) => {
+          if (name === undefined) return { counters: {} };
+          const counters = { ...s.counters };
+          delete counters[name];
+          return { counters };
+        }),
       setExpanded: (id, open) => set((s) => ({ expanded: { ...s.expanded, [id]: open } })),
       setSidebarView: (view) => set({ sidebarView: view }),
       markSeeded: () => set({ seeded: true }),
@@ -500,6 +520,7 @@ export const useWorkspace = create<WorkspaceState>()(
         tokens: s.tokens,
         tokenTimers: s.tokenTimers,
         settings: s.settings,
+        counters: s.counters,
         expanded: s.expanded,
         sidebarView: s.sidebarView,
         seeded: s.seeded,
@@ -511,6 +532,12 @@ export const useWorkspace = create<WorkspaceState>()(
     },
   ),
 );
+
+// counters live in the workspace, so they survive reloads and follow the account
+setCounterSource({
+  next: (name) => useWorkspace.getState().nextCounter(name),
+  peek: (name) => (useWorkspace.getState().counters[name] ?? 0) + 1,
+});
 
 export function tokenTimerKey(t: Pick<TokenTimer, "environmentId" | "variable" | "label">): string {
   return `${t.environmentId ?? "none"}|${t.variable ?? t.label}`;

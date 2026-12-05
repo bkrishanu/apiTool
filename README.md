@@ -250,7 +250,8 @@ The AEP library is **yours to edit**: change params, headers, bodies, auth, fold
 - Use `{{NAME}}` anywhere: URL, params, path variables, headers, auth fields and bodies. Typing `{{` opens autocomplete, and hovering a variable shows its value and scope.
 - **Precedence:** active environment → collection variables → globals.
 - **Colours** show where each variable comes from: environment (blue), collection (orange), global (green). The variable dialogs carry the same colour.
-- **Dynamic variables** (a new value on every send): `{{$utcTimestamp}}` (`YYYY-MM-DDTHH:MM:SSZ`), `{{$datetime:Asia/Kolkata}}` (that zone's time with its offset, for any IANA zone), `{{$isoTimestamp}}` (with milliseconds), `{{$timestamp}}` / `{{$epoch}}` (epoch seconds), `{{$epochMs}}`, `{{$guid}}` / `{{$randomUUID}}`, `{{$randomInt}}`. The *Generate* menus insert these for you.
+- **Dynamic variables** (a new value on every send): `{{$utcTimestamp}}` (`YYYY-MM-DDTHH:MM:SSZ`), `{{$datetime:Asia/Kolkata}}` (that zone's time with its offset, for any IANA zone), `{{$isoTimestamp}}` (with milliseconds), `{{$timestamp}}` / `{{$epoch}}` (epoch seconds), `{{$epochMs}}`, `{{$guid}}` / `{{$randomUUID}}`, `{{$randomInt}}`, and `{{$counter}}` (1, 2, 3… one up per send, the same number everywhere in one request; `{{$counter:name}}` keeps a separate count; e.g. `"firstName": "Sample {{$counter}}"`). The *Generate* menus insert these for you, show the counter's next value and reset it. Their time-zone list has a search box.
+- **Header values:** common headers (`Accept`, `Content-Type`, `Cache-Control`, `Accept-Encoding`, `Prefer`, …) offer a list of standard values beside the value; any other value can still be typed.
 - **Secrets** are masked on screen, can be left out of exports, and can stay as `{{NAME}}` in copied cURL commands.
 - **Import formats** (auto-detected):
   - flat object `{"KEY": "value"}`

@@ -74,7 +74,9 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 export function prepareRequest(request: RequestItem, ctx: PrepareContext): PreparedRequest {
-  const r = (s: string) => interpolate(s, ctx.vars, ctx.interpolateOptions);
+  // one counter value per request: {{$counter}} in the URL and the body is the same number
+  const opts: InterpolateOptions = { ...ctx.interpolateOptions, counters: ctx.interpolateOptions?.counters ?? new Map() };
+  const r = (s: string) => interpolate(s, ctx.vars, opts);
 
   // URL: path variables, then query params from the table (source of truth), properly encoded
   const params = paramsFromUrl(request.url, request.params).filter((p) => p.enabled && p.key);

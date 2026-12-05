@@ -17,7 +17,7 @@ import { useVarMap } from "@/hooks/use-vars";
 import { parseCurl } from "@/lib/curl";
 import { toCurl } from "@/lib/curl";
 import { cancelTab, prepareForDisplay, requestContext, sendTab } from "@/lib/execute";
-import { COMMON_HEADERS } from "@/lib/header-names";
+import { COMMON_HEADERS, headerValueSuggestions } from "@/lib/header-names";
 import { resolveEffectiveAuth } from "@/lib/prepare";
 import type { HeaderOverride, KeyValue, OpenTab, RequestItem } from "@/lib/types";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -321,6 +321,7 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
                       columnsId="headers"
                       rows={inheritedRows}
                       vars={vars}
+                      valueSuggestions={headerValueSuggestions}
                       descriptions
                       onChange={setInheritedRows}
                       rowActions={(row) =>
@@ -361,6 +362,7 @@ export function RequestEditor({ tab }: { tab: OpenTab }) {
               rows={draft.headers}
               vars={vars}
               keySuggestions={COMMON_HEADERS}
+              valueSuggestions={headerValueSuggestions}
               descriptions={draft.headers.some((h) => h.description)}
               onChange={(headers) => update((d) => ({ ...d, headers }))}
             />

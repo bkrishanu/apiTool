@@ -14,7 +14,7 @@ const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = Number(process.env.FERRY_MAX_RESPONSE_BYTES ?? 3 * 1024 * 1024);
 const MAX_REDIRECTS = 10;
 const RATE_LIMIT = Number(process.env.FERRY_RATE_LIMIT_PER_MINUTE ?? 120);
-const USER_AGENT = "Ferry/1.0 (+https://github.com/bkrishanu/apiTool)";
+const USER_AGENT = "Ferry/1.0";
 
 const agent = new Agent({
   connect: { lookup: guardedLookup, timeout: 15_000 },

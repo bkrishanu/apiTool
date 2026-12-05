@@ -3,7 +3,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Floating, type FloatingAnchor } from "./floating";
-import { DYNAMIC_VARIABLES, findVariables, interpolate, isDynamic, maskValue, varState, type VarMap } from "@/lib/variables";
+import { counterName, DYNAMIC_VARIABLES, findVariables, interpolate, isDynamic, maskValue, peekCounter, varState, type VarMap } from "@/lib/variables";
 
 type BaseProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "size">;
 
@@ -254,7 +254,11 @@ export const VarInput = React.forwardRef<HTMLInputElement, VarInputProps>(functi
       {hover && (
         <Floating anchor={hover.anchor} className="max-w-80 px-2.5 py-1.5 text-xs shadow-md">
           <div className="font-mono font-medium">{hover.name}</div>
-          {isDynamic(hover.name) ? (
+          {counterName(hover.name) !== undefined ? (
+            <div className="text-muted-foreground">
+              Counter, up by one on every send. Next send: {peekCounter(counterName(hover.name)!)}. Reset it from a Generate menu.
+            </div>
+          ) : isDynamic(hover.name) ? (
             <div className="text-muted-foreground">Dynamic value, generated on send</div>
           ) : entry ? (
             <>

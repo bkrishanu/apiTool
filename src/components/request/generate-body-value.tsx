@@ -2,17 +2,16 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { Search, Sparkles } from "lucide-react";
+import { ChevronsUpDown, RotateCcw, Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useGenerateTimeZone, useTimeZoneOptions } from "@/components/common/generate-menu";
+import { TimeZoneSearch, useCounter, useGenerateTimeZone } from "@/components/common/generate-menu";
 import { generatedJsonValue, leafAt, locateJsonLeaves, replaceLeaf, type JsonLeaf } from "@/lib/json-locate";
-import { generator, GENERATOR_KINDS, type GeneratorKind } from "@/lib/variables";
+import { generator, GENERATOR_KINDS, type Generator, type GeneratorKind } from "@/lib/variables";
 import { cn } from "@/lib/utils";
 
 /**
- * Pick a JSON body attribute and set it to a date-time (UTC or a chosen time zone), epoch time or UUID — fixed now, or a
+ * Pick a JSON body attribute and set it to a date-time (UTC or a chosen time zone), epoch time, UUID or counter — fixed now, or a
  * {{$variable}} that makes a new value on every send. The attribute under the editor's caret is
  * preselected.
  */
@@ -22,6 +21,7 @@ export function GenerateBodyValue({ raw, caret, onChange }: { raw: string; caret
   const [selected, setSelected] = React.useState<string | null>(null);
   const [mode, setMode] = React.useState<"fixed" | "dynamic">("fixed");
   const [tz, setTz] = useGenerateTimeZone();
+  const counter = useCounter();
 
   const leaves = React.useMemo(() => (open ? locateJsonLeaves(raw) : undefined), [open, raw]);
   const f = filter.trim().toLowerCase();
@@ -55,7 +55,8 @@ export function GenerateBodyValue({ raw, caret, onChange }: { raw: string; caret
         <div className="border-b px-3 py-2">
           <p className="font-medium">Generate a value for an attribute</p>
           <p className="text-[11px] text-muted-foreground">
-            Date-time (ISO 8601, in UTC or the time zone below), epoch time or UUID. Tip: put the cursor on an attribute first.
+            Date-time (ISO 8601, in UTC or the time zone below), epoch time, UUID or a counter that goes up by one on every send. Tip: put the cursor on an
+            attribute first.
           </p>
         </div>
         {!leaves ? (
@@ -98,15 +99,33 @@ export function GenerateBodyValue({ raw, caret, onChange }: { raw: string; caret
               <TimeZoneSelect value={tz} onChange={setTz} />
               <div className="grid grid-cols-2 gap-1.5">
                 {GENERATOR_KINDS.map((k) => {
-                  const label = generator(k, tz).label;
+                  const g: Generator = generator(k, tz);
+                  const fixedOnly = g.dynamicOnly && mode === "fixed";
                   return (
-                    <Button key={k} size="xs" variant="outline" disabled={!current} onClick={() => apply(k)} className="justify-start" title={label}>
-                      <span className="truncate">{label}</span>
+                    <Button
+                      key={k}
+                      size="xs"
+                      variant="outline"
+                      disabled={!current || fixedOnly}
+                      onClick={() => apply(k)}
+                      className="justify-start"
+                      title={fixedOnly ? `${g.label}: choose “New value on every send”` : g.label}
+                    >
+                      <span className="truncate">{g.label}</span>
                     </Button>
                   );
                 })}
               </div>
               {!current && <p className="mt-1.5 text-[11px] text-muted-foreground">Choose the attribute to set.</p>}
+              <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span>
+                  Counter: next send uses <span className="font-mono text-foreground">{counter.next}</span>. Text around it is kept, e.g.{" "}
+                  <code className="font-mono">{'"Sample {{$counter}}"'}</code>.
+                </span>
+                <Button size="xs" variant="ghost" disabled={counter.next === 1} onClick={counter.reset} className="shrink-0">
+                  <RotateCcw /> Reset
+                </Button>
+              </div>
             </div>
           </>
         )}
@@ -116,31 +135,28 @@ export function GenerateBodyValue({ raw, caret, onChange }: { raw: string; caret
 }
 
 function TimeZoneSelect({ value, onChange }: { value: string; onChange: (tz: string) => void }) {
-  const { local, rest } = useTimeZoneOptions();
+  const [open, setOpen] = React.useState(false);
   return (
     <div className="mb-2 flex items-center gap-2 text-xs">
       <span className="shrink-0 text-muted-foreground">Time zone</span>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger size="sm" className="h-7 min-w-0 flex-1 font-mono text-xs" aria-label="Time zone">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="max-h-72">
-          <SelectItem value="UTC" className="text-xs">
-            UTC
-          </SelectItem>
-          {local && (
-            <SelectItem value={local} className="text-xs">
-              {local} (this device)
-            </SelectItem>
-          )}
-          <SelectSeparator />
-          {rest.map((z) => (
-            <SelectItem key={z} value={z} className="text-xs">
-              {z}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button size="xs" variant="outline" aria-label="Time zone" className="h-7 min-w-0 flex-1 justify-between font-mono text-xs font-normal">
+            <span className="truncate">{value}</span>
+            <ChevronsUpDown className="text-muted-foreground" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-72 p-0">
+          <TimeZoneSearch
+            value={value}
+            autoFocus
+            onChange={(tz) => {
+              onChange(tz);
+              setOpen(false);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
